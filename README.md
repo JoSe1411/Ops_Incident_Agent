@@ -1,15 +1,18 @@
 # Ops incident agent
 
-An AI agent that investigates failed deployment jobs. It reads the job's logs with a small set of read-only tools, writes a report that cites the exact log lines behind each claim, and proposes a re-run or a ticket. A person approves or rejects. Only then does plain code carry out the action.
+An AI agent that investigates incidents on Kubernetes. When part of an application breaks, it reads the live cluster through a read-only `kubectl` tool and a read-only cluster account, writes a report in which every claim cites a line of `kubectl` output, and proposes a fix: a YAML diff, one `kubectl patch` command, a rollback and a success check. A person approves or rejects it and applies the fix; the agent cannot change the cluster.
+
+It started as an agent for failed deployment jobs, on synthetic Ansible and OpenStack logs with a fake CI and a fake ticket service. That first version is still here, tested, and described further down.
 
 No agent framework is used: the loop, the worker leases, the recovery after crashes and the model fallback are written in Python on top of PostgreSQL.
 
 ## Status
 
-This is a learning project that runs on one laptop, on **synthetic logs**, with a **fake CI service and a fake ticket service**.
+This is a learning project that runs on one laptop: a local kind cluster with a demo shop for the Kubernetes cases, and synthetic logs with fake services for the first version.
 
-- **Built and tested:** everything described below. The automated tests use scripted stand-ins for the model.
-- **Not measured yet:** how often the diagnosis is right. The evaluation is built, but no real model has been run through it. The adapters for Gemini, Groq and OpenRouter have not been tried against the live services either.
+- **Built and tested:** everything described below. The automated tests use scripted stand-ins for the model and for `kubectl`.
+- **Kubernetes, first practice run:** all 37 broken-shop scenarios ran once on Gemini 3.5 Flash-Lite. Before a person has graded them, a first reading puts the agent at 26 of 37 right and a one-call baseline at 16. In 8 cases a right cause or fix was lost because the final report cited a line that doesn't exist and no steps were left to correct it; the agent now gets up to two report-only corrections for that (MASTER_PLAN.md §19.5), not yet re-run.
+- **Not measured yet:** diagnosis accuracy on the synthetic deployment jobs. That evaluation is built, but no real model has been run through it. Gemini and Groq have answered real requests in the Kubernetes runs; OpenRouter has not yet.
 - **Not guaranteed:** exactly-once actions. If a request from a dead worker is still travelling when the next worker looks, the action could happen twice. Only a service that rejects repeated tags can close that gap.
 
 ### Measured results
@@ -80,9 +83,9 @@ uv run ops-agent show 1
 uv run ops-agent approve 1 --help
 ```
 
-### Kubernetes cases (new, tried on five practice cases so far)
+### Kubernetes cases
 
-The agent can also investigate a live Kubernetes namespace through a read-only account. The code is tested only against a stand-in `kubectl` and a scripted model. The practice cluster needs Docker, kind and kubectl.
+The agent investigates a live Kubernetes namespace through a read-only account. The automated tests use a stand-in `kubectl` and a scripted model; the practice runs use the real cluster and a real model. The practice cluster needs Docker, kind and kubectl.
 
 ```bash
 uv run ops-agent k8s-setup                               # practice cluster, demo shop, read-only account
@@ -114,6 +117,6 @@ uv run ops-agent eval failures     # the answers that were not correct, and a fi
 
 ## Not included
 
-Automatic fixes, a web UI, email, single sign-on and role management, real OpenStack, paid models, parent/child failure categories, automatic promotion of new categories, a "this is data, not instructions" prompt wrapper, and log platforms such as Elasticsearch or Loki.
+Automatic fixes, a web UI, email, single sign-on and role management, real OpenStack, parent/child failure categories, automatic promotion of new categories, a "this is data, not instructions" prompt wrapper, and log platforms such as Elasticsearch or Loki.
 
 The full plan is in [MASTER_PLAN.md](MASTER_PLAN.md).
