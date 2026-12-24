@@ -73,9 +73,11 @@ Each rule says what went wrong in M1, so the reason is clear. They apply to ever
 
 ## 1. What the system does
 
-A job (an Ansible deployment or test run) fails → the system loads that job's logs into Postgres, masks secrets, finds the first error and looks up similar past cases → an LLM investigates with read-only tools → it writes a structured report (root cause, evidence, what was ruled out, proposed fix, proposed actions) → a person reviews it in the terminal and approves, corrects or rejects it → approved actions run safely (no duplicates, even across crashes) → the person-confirmed cause is stored as a past case.
+**Now (§19):** an application on Kubernetes breaks → a case opens, from a person's description or from the watcher → an LLM investigates the live cluster through a read-only `kubectl` tool and a read-only cluster account → it writes a report in which every claim cites a line of `kubectl` output, with a proposed fix (YAML diff, `kubectl patch`, rollback, success check) → a person reviews it in the terminal and approves or rejects it → after the person applies the fix, `applied` runs the success check and closes or reopens the case. Every step is saved in Postgres, so a crashed worker carries on where it stopped.
 
-**Non-goals:** automatic fixes, a web UI, full role management, real OpenStack, paid models.
+**First version (M1–M10, §3–§17):** the same loop over failed Ansible and OpenStack jobs, built on synthetic logs and fake CI and ticket services: the system loads a job's logs into Postgres, masks secrets, finds the first error, looks up similar past cases, investigates with read-only log tools and runs approved actions without duplicates. That code and its tests are still in the repository and still pass, but new work goes into §19. Where §19 and an earlier section disagree about a Kubernetes case, §19 wins.
+
+**Non-goals:** automatic fixes, a web UI, full role management, real OpenStack.
 
 ## 2. Environment and stack
 
@@ -90,7 +92,7 @@ A job (an Ansible deployment or test run) fails → the system loads that job's 
 | Chat models | At least two **free-tier hosted providers** with tool-calling support (candidates: Google Gemini, Groq, OpenRouter free models) | Check each one's current free-tier limits and data-use terms at build time. Synthetic data only |
 | Config | One TOML file (read with the standard library) + `.env` for secrets | `.env` is listed in `.gitignore` |
 | CLI | Standard-library argument parsing | Terminal only (D17) |
-| Docker | Not available; don't depend on it | |
+| Docker | Needed only for the kind practice cluster (§19.12 K1) | The first version (M1–M10) doesn't use it |
 | Disk | About 20 GB free | Keep generated data small |
 
 ## 3. Processes
@@ -564,7 +566,7 @@ Check these before writing code. They are the same kinds of mistake as in M1.
 
 Automatic fixes; web UI; Slack/email notifications; full role management or SSO; real OpenStack or DevStack; paid models; parent/child taxonomy; automatic taxonomy promotion; the "this is data, not instructions" wrapper on tool results (D18 #8, not chosen); log platforms such as Elasticsearch or Loki.
 
-## 19. Kubernetes live investigation (FIRST VERSION READY TO BUILD; D24–D40)
+## 19. Kubernetes live investigation (BUILT, BEING EVALUATED; D24–D41)
 
 Target: Online Boutique on a local kind cluster, namespace `boutique`, broken by the scenarios in `scenarios/k8s/`. When this section is complete it **replaces** §6 step 2 ("first error"), the log tools in §9.1 and the OpenStack parts of §10 and §13. Build it in the order of §19.12. Where this section and an earlier one disagree about a Kubernetes case, this section wins (for example, the optional webhook in §19.7 against §12.2 and §18).
 
@@ -643,6 +645,7 @@ Replaces `evidence_line_ids` (`ops.log_lines.id`) in §7.4 for Kubernetes cases.
 - One number for every severity, for now; for Kubernetes cases it replaces the per-severity step limits in §7.3. Raising it by severity is a possible later change; don't build it now. If added, only severity set by code or a person may raise the budget, never severity raised by the agent.
 - The report shows the steps used.
 - The "6 steps in a row with no new evidence" rule (§7.5) does not apply to Kubernetes cases (D33); the step budget is what stops a stuck agent.
+- **Report corrections (D41):** when a report is refused (for example a citation of a line that doesn't exist) and fewer than two steps are left to correct it, the case gets up to `report_corrections` extra tries (`[limits]` in `config.toml`, default 2). Each try adds two steps to the case's budget (one model call and its `submit_report`), is marked by a `report_correction` note, and offers the model only `submit_report`, so it cannot investigate further. The citation rule stays as strict as before. The 3-invalid-in-a-row rule (§7.2) still ends it: after the last try, whatever is not proven is dropped and listed under "missing", as before. Reason: in the first full run, 8 of 37 cases lost a correct cause or fix this way (4 causes, 4 fixes).
 
 ### 19.6 Freshness re-check at approval (D29)
 
@@ -680,6 +683,8 @@ Every fix has all four: a YAML diff, a `kubectl patch` command, a rollback comma
 ### 19.12 Build order
 
 Reuse the existing notebook, provider, fallback and masking code. Each step must work before the next starts.
+
+**Status 2026-12-24:** all 37 scenarios have been run once (`data/eval/k8s/20261222-005919`, 19 cases, and `data/eval/k8s/20261223-094021`, the other 18). By Claude's reading, before a person grades them, the agent was right in 26 and the one-call baseline in 16. Of the agent's other 11, 5 were wrong, 5 "not sure" and 1 partly right. In 4 of the 5 "not sure" cases and in 4 cases that lost their fix, the report was refused at the last step for citing a line that doesn't exist; D41 (§19.5) is the fix, built but not yet run on the cluster. Fixes that look unusable or doubtful: `image-03`, `place-07`, `storage-02`, `storage-03`. The runner's cleanup now deletes the shop namespace before a scenario's own cleanup steps and gives each step 2 minutes: after `place-07`, deleting the volume while a claim still used it had waited for kubectl's 15-minute timeout. A person still has to grade both runs (`grading.md` in each folder).
 
 **Status 2026-12-22:** the code for K1–K5 is written. K1 is done: the shop runs on kind, the read-only account passes its checks on the real cluster, and one scenario from each of the five groups breaks the shop as its file says. K2 is under way: in the first run (`gemini-3.5-flash-lite`, 15 steps) the agent named the cause in all five, by Claude's reading; a person has not graded them. Only one of the five fixes was accepted, because the other four came with an unusable success check. The instructions for that check were then made clearer, and in the second run (`data/eval/k8s/20261222-004532`) all five causes were named and all five fixes accepted. No fix has been applied yet, so none is proven to work. K3 has started: in the first full run (`data/eval/k8s/20261222-005919`) 19 of 37 cases finished; 17 stopped because no model was available (our own Gemini cap of 250 requests a day, and outages) and one on a Docker login helper. By Claude's reading the agent was right in 15 of the 19, wrong in 3 and unsure in 1; the one-call baseline was right in 7. A person has not graded them (`grading.md` in that folder). K4 and K5 have not started. The second app of K4 has not been chosen.
 

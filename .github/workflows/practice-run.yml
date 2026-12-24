@@ -1,0 +1,114 @@
+# Runs the Kubernetes practice cases on a GitHub machine, so no laptop has to stay on.
+# Start it from the Actions tab: "Practice run" > "Run workflow".
+# Needs one repository secret: GEMINI_API_KEY (Settings > Secrets and variables > Actions).
+# GROQ_API_KEY and OPENROUTER_API_KEY are optional backups.
+name: Practice run
+
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "Scenarios to run, separated by spaces (for example: crash-02 place-03). Empty runs all 37."
+        required: false
+        default: ""
+      baseline:
+        description: "Also ask the one-call baseline"
+        type: boolean
+        default: true
+      max_steps:
+        description: "Step budget per case"
+        required: false
+        default: "15"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: practice-run  # one run at a time; they would share the model's daily quota
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      AGENT_DB_HOST: localhost
+      AGENT_DB_PORT: "5432"
+      AGENT_DB_NAME: ops_agent
+      AGENT_RW_USER: agent_rw
+      AGENT_RO_USER: agent_tools_ro
+      AGENT_MAX_STEPS: ${{ inputs.max_steps }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      CASES: ${{ inputs.cases }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the model key
+        run: |
+          if [ -z "$GEMINI_API_KEY" ] && [ -z "$GROQ_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::Add GEMINI_API_KEY under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Database passwords for this run only
+        run: |
+          for name in AGENT_RW_PASSWORD AGENT_RO_PASSWORD FAKE_CI_TOKEN FAKE_TICKET_TOKEN; do
+            value=$(openssl rand -hex 16)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: PostgreSQL 16 with pgvector
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-16 postgresql-16-pgvector
+          sudo systemctl start postgresql
+          {
+            printf "\\set rw_password '%s'\n\\set ro_password '%s'\n" "$AGENT_RW_PASSWORD" "$AGENT_RO_PASSWORD"
+            cat sql/001_bootstrap_db.sql
+          } | sudo -u postgres psql -q -v ON_ERROR_STOP=1 -f -
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install the agent
+        run: uv sync --all-extras
+
+      - name: Create the tables
+        run: uv run ops-agent db-init
+
+      - name: Install kind and kubectl
+        uses: helm/kind-action@v1
+        with:
+          install_only: true
+
+      - name: Practice cluster, demo shop and read-only account
+        run: uv run ops-agent k8s-setup
+
+      - name: Run the cases
+        run: |
+          flags=""
+          if [ "${{ inputs.baseline }}" = "true" ]; then flags="--baseline"; fi
+          # CASES is split into scenario names on purpose; names are checked against scenarios/k8s.
+          uv run ops-agent k8s-run $flags $CASES 2>&1 | tee practice-run.log
+
+      - name: Grading sheet
+        if: always()
+        run: |
+          latest=$(ls -d data/eval/k8s/*/ 2>/dev/null | sort | tail -1)
+          if [ -n "$latest" ]; then
+            uv run python scripts/grading_sheet.py "$latest"
+            cat "$latest/grading.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Save the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: practice-run-${{ github.run_number }}
+          path: |
+            data/eval/k8s/
+            practice-run.log
+          if-no-files-found: warn
+          retention-days: 30

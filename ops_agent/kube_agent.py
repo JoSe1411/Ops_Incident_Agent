@@ -349,6 +349,23 @@ def check_report(
 # --- the loop ---
 
 
+CORRECTION_STEPS = 2  # one model call and its submit_report
+
+
+def corrections_used(steps: list[dict[str, Any]]) -> int:
+    """How many report-only tries a refused report has had beyond the step budget (D41).
+
+    A case sent back for another look (D29) starts counting again.
+    """
+    used = 0
+    for step in steps:
+        if step["kind"] == "system_note" and "reopened" in step["output"]:
+            used = 0
+        elif step["kind"] == "system_note" and "report_correction" in step["output"]:
+            used += 1
+    return used
+
+
 class KubeInvestigation(Investigation):
     system_prompt = SYSTEM_PROMPT
     stop_when_stuck = False  # the step budget is what stops a stuck agent (D33)
@@ -421,14 +438,29 @@ class KubeInvestigation(Investigation):
         request = {"call_id": call["id"], "arguments": call["arguments"]}
         with self._tx() as (conn, case):
             steps = load_steps(conn, self.case_id)
+        limits = self.cfg.raw["limits"]
+        allowed = limits.get("report_corrections", 2)
         # After this step a correction needs two more: a model call and its submit_report.
-        last_chance = case["max_steps"] - case["steps_used"] - 1 < 2 or \
-            invalid_streak(steps, SUBMIT_REPORT) + 1 >= self.cfg.raw["limits"]["invalid_in_a_row"]
+        no_room = case["max_steps"] - case["steps_used"] - 1 < CORRECTION_STEPS
+        streak_over = invalid_streak(steps, SUBMIT_REPORT) + 1 >= limits["invalid_in_a_row"]
+        # A report refused with no steps left gets a few report-only tries instead of being cut (D41).
+        extend = no_room and not streak_over and corrections_used(steps) < allowed
+        last_chance = (no_room and not extend) or streak_over
         report, errors = check_report(self.cfg, steps, call["arguments"], self.facts["namespace"], last_chance)
         with self._tx() as (conn, case):
             if errors:
                 add_step(conn, self.cfg, case, "validation_error", tool_name=SUBMIT_REPORT, input=request,
                          output={"ok": False, "error": " ".join(errors), "validation_layer": "report"})
+                if extend:
+                    n = corrections_used(steps) + 1
+                    conn.execute("UPDATE agent.cases SET max_steps = max_steps + %s WHERE id = %s",
+                                 (CORRECTION_STEPS, case["id"]))
+                    add_step(conn, self.cfg, case, "system_note", output={
+                        "wrap_up": "report_correction", "report_correction": n,
+                        "instruction": f"Your report was not accepted: {' '.join(errors)} This is correction "
+                                       f"{n} of {allowed}. Correct only the report and call submit_report "
+                                       "again. You cannot run kubectl any more; cite only steps you already have.",
+                    })
                 return False
             add_step(conn, self.cfg, case, "tool_call", tool_name=SUBMIT_REPORT, input=request,
                      output={"ok": True, "accepted": True})
