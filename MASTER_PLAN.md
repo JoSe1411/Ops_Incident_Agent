@@ -696,7 +696,18 @@ Reuse the existing notebook, provider, fallback and masking code. Each step must
 | K4 | A second open-source app with its own broken scenarios (§19.10) | Its first score is recorded before any change to the agent. Repeat with new apps |
 | K5 | Approval with the freshness re-check, fix contents, `applied`, the Notifier and the watcher | A broken scenario goes from detection to a verified, closed case |
 
-### 19.13 Decide later, from results
+### 19.13 Changes from the first full run (D42)
+
+Each comes from a mistake seen in the 37 cases of `20261222-005919` and `20261223-094021`. None names the demo app or a scenario (§19.10).
+
+- **Citation errors say where to look:** a refused citation names the step's request and length, and the error lists every step that can be cited with its request and line count. Seen in `place-03`, `place-05`, `place-06` and `storage-04`, where the agent cited lines past the end of a two-line output.
+- **A success check that already passes shows what it reads now:** the refusal quotes the lines that match `contains` (or the first lines), so the agent can choose text that will change. Seen in `crash-02`, `health-08` and `healthy-03`.
+- **Only real shell substitutions are refused:** `$(` or a backtick inside single quotes is text, such as a broken image name that a rollback puts back. Seen in `image-02`.
+- **Three prompt rules:** look in the other allowed namespaces before calling a referenced object missing (`storage-01`, `storage-03`); a fix puts back what the change was for instead of removing the failing part (`storage-01`, `storage-02`, `storage-03`); propose no patch for fields that cannot change after creation, and say the object must be recreated (`place-07`).
+- Not changed: the step budget (15), and wrong causes that would need scenario knowledge (`place-02`, `place-08`, `health-04`).
+- To measure: run the cases above again, with the same model, before and after, and grade both.
+
+### 19.14 Decide later, from results
 
 - Which second app to use (at K4).
 - The list of failure types, severity rules and past-case search for Kubernetes (after K3).

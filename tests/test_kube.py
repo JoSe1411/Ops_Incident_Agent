@@ -305,6 +305,10 @@ def test_an_unproven_cause_is_refused(cfg, changes, error) -> None:
     ("kubectl patch x -p $(cat f)", False), ("kubectl patch `id`", False),
     ("kubectl patch x\nrm f", False), ("rm patch", False), ("kubectl patch x > f", False),
     ("kubectl delete ns b", False), ("kubectl patch 'x", False),
+    # A $( inside single quotes is text, such as a broken image name being put back (D42).
+    ("kubectl -n b patch deployment x -p '{\"image\": \"ad:$(IMAGE_TAG)\"}'", True),
+    ("kubectl patch x -p \"$(cat f)\"", False), ("kubectl patch x -p '`id`'", True),
+    ("kubectl patch x -p \"`id`\"", False), ("kubectl patch x -p 'a'$(id)'b'", False),
 ])
 def test_a_fix_is_one_plain_patch_command(command, ok) -> None:
     assert (_bad_command(command, "patch") is None) == ok
@@ -314,6 +318,23 @@ def test_a_check_that_passes_before_the_fix_is_refused(cfg, cluster) -> None:
     check = {**FIX["success_check"], "contains": "0 available"}
     _, errors = check_report(cfg, _steps(["a"]), answer(3, 1, fix={**FIX, "success_check": check})[1], "boutique")
     assert "already passes now" in " ".join(errors)
+    # It also says what the check reads now, so the agent can choose text that will change (D42).
+    assert "It reads now (lines with '0 available'): Replicas: 1 desired | 0 available" in " ".join(errors)
+
+
+def test_a_wrong_citation_names_the_steps_that_can_be_cited(cfg) -> None:
+    args = answer(3, 7, fix=None)[1]
+    errors = " ".join(check_report(cfg, _steps(["a", "b"]), args, "boutique")[1])
+    assert "Step 3 (kubectl get pod -n boutique) did not show you a line 7; it has 2 lines." in errors
+    assert "Steps you can cite: step 3: kubectl get pod -n boutique (2 lines)." in errors
+    _, ok = check_report(cfg, _steps(["a", "b"]), answer(3, 2, fix=None)[1], "boutique")
+    assert ok == []
+
+
+def test_the_prompt_teaches_the_lessons_of_the_first_run() -> None:
+    from ops_agent.kube_agent import SYSTEM_PROMPT
+    for words in ("all_namespaces=true", "is not a fix", "cannot be changed after an object is made"):
+        assert words in SYSTEM_PROMPT
 
 
 def test_the_one_call_baseline(cfg, cluster) -> None:
