@@ -16,6 +16,7 @@ demo_mode = false
 wrap_up_at = 0.8
 stuck_no_new_evidence = 6
 invalid_in_a_row = 3
+report_corrections = 2  # report-only tries for a report refused when no steps are left
 quarantine_after = 3
 
 [limits.severity.low]

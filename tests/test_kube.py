@@ -235,9 +235,34 @@ def test_a_repeated_request_runs_again_with_a_note(cfg, cluster) -> None:
 def test_the_budget_is_configurable_and_the_last_report_is_kept(cfg, cluster, monkeypatch) -> None:
     monkeypatch.setenv("AGENT_MAX_STEPS", "9")
     assert step_budget(cfg) == 9 and step_budget(cfg, 20) == 20
-    case, _ = solve(cfg, *GOOD[:2], [answer(line=99)], max_steps=6)
-    assert case["max_steps"] == 6 and case["steps_used"] <= 6
+    # Refused with no steps left: two report-only corrections (2 steps each), then it is kept as it is.
+    case, model = solve(cfg, *GOOD[:2], [answer(line=99)], [answer(line=99)], [answer(line=99)], max_steps=6)
+    assert case["max_steps"] == 6 + 2 * 2 and case["steps_used"] <= case["max_steps"]
     assert case["outcome"] == "inconclusive" and any("line 99" in m for m in case["report"]["missing"])
+    assert not model.script and "correction 2 of 2" in json.dumps(model.seen[-1])
+
+
+def test_a_refused_last_report_can_be_corrected_without_looking_further(cfg, cluster) -> None:
+    case, model = solve(cfg, *GOOD[:2], [answer(line=99)], [answer()], max_steps=6)
+    assert case["outcome"] == "root_cause_found" and case["max_steps"] == 8
+    assert "did not show you a line 99" in json.dumps(model.seen[-1])
+    assert "correction 1 of 2" in json.dumps(model.seen[-1])
+    notes = [s for s in steps_of(cfg, case) if s["kind"] == "system_note" and "report_correction" in s["output"]]
+    assert len(notes) == 1
+
+
+def test_a_correction_cannot_ask_the_cluster_again(cfg, cluster) -> None:
+    case, _ = solve(cfg, *GOOD[:2], [answer(line=99)], [ask("get", "pod", reason="once more")], max_steps=6)
+    assert case["outcome"] == "inconclusive"
+    assert sum(c[3:5] == ["get", "pod"] and "wide" in c for c in cluster.calls()) == 1
+    errors = [s["output"]["error"] for s in steps_of(cfg, case) if s["kind"] == "validation_error"]
+    assert any("Only submit_report" in e for e in errors)
+
+
+def test_no_corrections_when_they_are_turned_off(cfg, cluster) -> None:
+    cfg.raw["limits"]["report_corrections"] = 0
+    case, _ = solve(cfg, *GOOD[:2], [answer(line=99)], max_steps=6)
+    assert case["max_steps"] == 6 and case["outcome"] == "inconclusive"
 
 
 def test_a_cluster_that_is_gone_fails_the_case(cfg, cluster) -> None:
@@ -466,3 +491,22 @@ def test_practice_runs_wait_out_an_outage_and_stop_at_the_quota(cfg, monkeypatch
     assert len(asked) == 3 and naps.count(300) == 1
     assert "k8s-run --baseline b c" in capsys.readouterr().out
     assert sorted(p.stem for p in out.glob("*.json")) == ["a", "b"]
+
+
+def test_cleanup_frees_the_shop_first_and_never_waits_long(capsys) -> None:
+    calls: list[tuple] = []
+
+    def admin(*args, timeout=900, **_):
+        calls.append((args, timeout))
+        if "pv" in args:
+            raise kube_setup.KubeUnavailable("timed out")
+
+    scenario = {"id": "place-07", "cleanup": [{"run": ["kubectl", "delete", "pv", "redis-pv", "--ignore-not-found"]}]}
+    kube_setup.clean_up(admin, scenario)
+    assert calls[0][0][:3] == ("delete", "namespace", kube_setup.SHOP)
+    assert calls[1][0] == ("-n", kube_setup.SHOP, "delete", "pv", "redis-pv", "--ignore-not-found")
+    assert {t for _, t in calls} == {kube_setup.CLEANUP_TIMEOUT_S}
+    assert "cleanup of place-07 (step) failed" in capsys.readouterr().out
+    calls.clear()
+    kube_setup.clean_up(admin, {"id": "crash-01"})
+    assert calls == []

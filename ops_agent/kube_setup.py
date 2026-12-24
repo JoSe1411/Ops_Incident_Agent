@@ -180,7 +180,7 @@ def load_scenarios(cfg: AppConfig, ids: list[str]) -> list[dict[str, Any]]:
     return [found[i] for i in ids] if ids else list(found.values())
 
 
-def _do(admin: Admin, step: dict[str, Any]) -> None:
+def _do(admin: Admin, step: dict[str, Any], timeout: float = 900) -> None:
     if "patch" in step:
         admin("-n", SHOP, "patch", step["patch"], "--type=strategic", "-p", json.dumps(step["body"]))
     elif "apply" in step:
@@ -189,14 +189,37 @@ def _do(admin: Admin, step: dict[str, Any]) -> None:
         admin("-n", SHOP, "delete", "replicaset", "-l", f"app={step['outage']}")
     elif step["run"][0] == "kubectl":
         namespace = [] if "-n" in step["run"] else ["-n", SHOP]
-        admin(*namespace, *step["run"][1:])
+        admin(*namespace, *step["run"][1:], timeout=timeout)
     else:  # docker or kind, from our own scenario files
         # The images are public, so a broken login helper in the person's own Docker settings must not matter.
         with tempfile.TemporaryDirectory() as empty:
-            done = subprocess.run(step["run"], capture_output=True, text=True, timeout=900,
+            done = subprocess.run(step["run"], capture_output=True, text=True, timeout=timeout,
                                   env={**os.environ, "DOCKER_CONFIG": empty})
         if done.returncode:
             raise KubeUnavailable(f"{' '.join(step['run'])} failed: {done.stderr.strip()[:400]}")
+
+
+CLEANUP_TIMEOUT_S = 120
+
+
+def clean_up(admin: Admin, scenario: dict[str, Any]) -> None:
+    """Undo what a scenario left outside the shop's namespace.
+
+    The shop goes first: a volume that a pod or claim still uses cannot be deleted, and kubectl would
+    wait for it until its timeout (place-07 cost 15 minutes this way). Each step gets a short timeout,
+    and a failed one is only reported, so the next scenario still runs.
+    """
+    if not scenario.get("cleanup"):
+        return
+    steps = [("namespace", None), *(("step", step) for step in scenario["cleanup"])]
+    for what, step in steps:
+        try:
+            if step is None:
+                admin("delete", "namespace", SHOP, "--ignore-not-found", "--wait=true", timeout=CLEANUP_TIMEOUT_S)
+            else:
+                _do(admin, step, timeout=CLEANUP_TIMEOUT_S)
+        except (KubeUnavailable, subprocess.SubprocessError) as exc:
+            print(f"WARNING: cleanup of {scenario['id']} ({what}) failed: {exc}")
 
 
 def _patiently(cfg: AppConfig, provider: Provider, ask: Callable[[], dict[str, Any]]) -> dict[str, Any]:
@@ -271,11 +294,8 @@ def run_scenarios(
             print(f"ERROR: {result['error']}")
         finally:
             (out / f"{scenario['id']}.json").write_text(json.dumps(result, indent=2, default=str))
-            for step in scenario.get("cleanup", []) if admin else []:
-                try:
-                    _do(admin, step)
-                except (KubeUnavailable, subprocess.SubprocessError) as exc:
-                    print(f"WARNING: cleanup of {scenario['id']} failed: {exc}")
+            if admin:
+                clean_up(admin, scenario)
     if unfinished:
         print(f"\nNot finished: {' '.join(unfinished)}")
     return out
