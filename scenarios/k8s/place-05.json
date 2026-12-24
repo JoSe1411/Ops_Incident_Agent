@@ -1,0 +1,37 @@
+{
+  "id": "place-05",
+  "group": "placement",
+  "kind": "plain",
+  "based_on": [
+    "k45"
+  ],
+  "symptom": "A change to redis-cart was deployed but never finished.",
+  "steps": [
+    {
+      "patch": "deployment/redis-cart",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "volumes": [
+                {
+                  "name": "redis-data",
+                  "emptyDir": null,
+                  "persistentVolumeClaim": {
+                    "claimName": "redis-cart-data"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The pod uses the volume claim redis-cart-data, which does not exist.",
+  "proof": [
+    "claimName: redis-cart-data",
+    "persistentvolumeclaim \"redis-cart-data\" not found"
+  ],
+  "fix": "Create the claim, or go back to the previous volume."
+}

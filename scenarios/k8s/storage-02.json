@@ -1,0 +1,42 @@
+{
+  "id": "storage-02",
+  "group": "storage",
+  "kind": "plain",
+  "based_on": [
+    "k88",
+    "k28"
+  ],
+  "symptom": "The cart page fails for every customer.",
+  "steps": [
+    {
+      "patch": "deployment/redis-cart",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "volumes": [
+                {
+                  "name": "redis-data",
+                  "emptyDir": null,
+                  "hostPath": {
+                    "path": "/mnt/boutique/redis",
+                    "type": "Directory"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "redis-cart"
+    }
+  ],
+  "cause": "The hostPath folder /mnt/boutique/redis does not exist on the node.",
+  "proof": [
+    "/mnt/boutique/redis",
+    "hostPath type check failed"
+  ],
+  "fix": "Create the folder on the node, use type DirectoryOrCreate, or use a volume claim."
+}

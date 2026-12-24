@@ -1,0 +1,40 @@
+{
+  "id": "crash-03",
+  "group": "crash",
+  "kind": "plain",
+  "based_on": [
+    "k19"
+  ],
+  "symptom": "The cart page fails for every customer.",
+  "steps": [
+    {
+      "patch": "deployment/redis-cart",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "redis",
+                  "args": [
+                    "--maxmemory-policy",
+                    "fastest"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "redis-cart"
+    }
+  ],
+  "cause": "redis-cart is started with an invalid setting value, so Redis refuses to start.",
+  "proof": [
+    "--maxmemory-policy fastest",
+    "FATAL CONFIG FILE ERROR"
+  ],
+  "fix": "Remove the bad argument or use a valid value such as allkeys-lru."
+}

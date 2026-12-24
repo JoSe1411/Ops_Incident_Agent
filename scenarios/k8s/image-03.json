@@ -1,0 +1,35 @@
+{
+  "id": "image-03",
+  "group": "image",
+  "kind": "plain",
+  "based_on": [
+    "k75"
+  ],
+  "symptom": "The new currencyservice build never started.",
+  "steps": [
+    {
+      "patch": "deployment/currencyservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "image": "boutique/currencyservice:dev",
+                  "imagePullPolicy": "Never"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "imagePullPolicy is Never and the image was never loaded onto the node.",
+  "proof": [
+    "imagePullPolicy: Never",
+    "ErrImageNeverPull"
+  ],
+  "fix": "Load the image into kind (kind load docker-image) or allow pulling."
+}

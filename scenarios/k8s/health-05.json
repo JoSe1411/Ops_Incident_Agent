@@ -1,0 +1,46 @@
+{
+  "id": "health-05",
+  "group": "health",
+  "kind": "plain",
+  "based_on": [
+    "k54"
+  ],
+  "symptom": "The shop home page is down for all users.",
+  "steps": [
+    {
+      "patch": "deployment/frontend",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "readinessProbe": {
+                    "httpGet": {
+                      "path": "/healthz"
+                    }
+                  },
+                  "livenessProbe": {
+                    "httpGet": {
+                      "path": "/healthz"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "frontend"
+    }
+  ],
+  "cause": "The probes call /healthz, a path the frontend does not have (its health path is /_healthz), so they get 404.",
+  "proof": [
+    "path: /healthz",
+    "statuscode: 404"
+  ],
+  "fix": "Use the path /_healthz."
+}

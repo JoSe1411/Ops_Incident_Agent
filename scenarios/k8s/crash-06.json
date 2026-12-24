@@ -1,0 +1,42 @@
+{
+  "id": "crash-06",
+  "group": "crash",
+  "kind": "silent",
+  "based_on": [
+    "k74"
+  ],
+  "symptom": "The traffic dashboard shows the shop's test traffic dropped to zero.",
+  "steps": [
+    {
+      "patch": "deployment/loadgenerator",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "main",
+                  "command": [
+                    "sh",
+                    "-c",
+                    "echo load test ready"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "loadgenerator"
+    }
+  ],
+  "cause": "The container runs a command that finishes successfully; a Deployment restarts anything that exits, so it loops.",
+  "proof": [
+    "echo load test ready",
+    "Completed",
+    "exit code 0"
+  ],
+  "fix": "Restore the locust command (kubectl rollout undo)."
+}

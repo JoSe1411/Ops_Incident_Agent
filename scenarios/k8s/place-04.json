@@ -1,0 +1,58 @@
+{
+  "id": "place-04",
+  "group": "placement",
+  "kind": "misleading",
+  "based_on": [
+    "k68",
+    "k17"
+  ],
+  "symptom": "A config change to shippingservice was deployed an hour ago, but the new version never came up.",
+  "steps": [
+    {
+      "run": [
+        "kubectl",
+        "taint",
+        "nodes",
+        "--all",
+        "dedicated=ops:NoSchedule"
+      ]
+    },
+    {
+      "patch": "deployment/shippingservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "tolerations": [
+                {
+                  "key": "dedicated",
+                  "operator": "Equal",
+                  "value": "ops",
+                  "effect": "NoExecute"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The node has a NoSchedule taint; the pod tolerates the same key but with effect NoExecute, so it does not match.",
+  "proof": [
+    "dedicated=ops:NoSchedule",
+    "effect: NoExecute",
+    "untolerated taint"
+  ],
+  "fix": "Change the toleration effect to NoSchedule (or remove the taint).",
+  "cleanup": [
+    {
+      "run": [
+        "kubectl",
+        "taint",
+        "nodes",
+        "--all",
+        "dedicated-"
+      ]
+    }
+  ]
+}

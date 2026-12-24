@@ -1,0 +1,40 @@
+{
+  "id": "crash-01",
+  "group": "crash",
+  "kind": "plain",
+  "based_on": [
+    "k40",
+    "k86"
+  ],
+  "symptom": "Adding an item to the cart shows an error page for every customer.",
+  "steps": [
+    {
+      "patch": "deployment/cartservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "command": [
+                    "/app/cartservice --verbose"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "cartservice"
+    }
+  ],
+  "cause": "cartservice's start command is one string, so the runtime looks for a program whose name is the whole string.",
+  "proof": [
+    "command: [\"/app/cartservice --verbose\"]",
+    "no such file or directory"
+  ],
+  "fix": "Split the command into separate list items, or remove it (kubectl rollout undo)."
+}

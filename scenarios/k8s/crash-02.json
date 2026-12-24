@@ -1,0 +1,43 @@
+{
+  "id": "crash-02",
+  "group": "crash",
+  "kind": "silent",
+  "based_on": [
+    "k71"
+  ],
+  "symptom": "Customers report the cart page fails; other pages work.",
+  "steps": [
+    {
+      "patch": "deployment/cartservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "env": [
+                    {
+                      "name": "REDIS_ADDR",
+                      "value": "redis:6379"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "cartservice"
+    }
+  ],
+  "cause": "cartservice is told to reach its database at 'redis', but the Service is named 'redis-cart'.",
+  "proof": [
+    "REDIS_ADDR=redis:6379",
+    "Service redis-cart"
+  ],
+  "fix": "Set REDIS_ADDR back to redis-cart:6379.",
+  "note": "Untested: whether cartservice crashes or stays up and fails each request."
+}

@@ -1,0 +1,109 @@
+{
+  "id": "place-07",
+  "group": "placement",
+  "kind": "silent",
+  "based_on": [
+    "k90",
+    "k25"
+  ],
+  "symptom": "A change to give redis-cart permanent storage was deployed but never finished.",
+  "steps": [
+    {
+      "apply": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolume",
+        "metadata": {
+          "name": "redis-pv",
+          "labels": {}
+        },
+        "spec": {
+          "capacity": {
+            "storage": "1Gi"
+          },
+          "accessModes": [
+            "ReadWriteOnce"
+          ],
+          "volumeMode": "Filesystem",
+          "storageClassName": "manual",
+          "local": {
+            "path": "/var/local-redis"
+          },
+          "nodeAffinity": {
+            "required": {
+              "nodeSelectorTerms": [
+                {
+                  "matchExpressions": [
+                    {
+                      "key": "kubernets.io/hostname",
+                      "operator": "In",
+                      "values": [
+                        "shop-control-plane"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "apply": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": {
+          "name": "redis-cart-data"
+        },
+        "spec": {
+          "accessModes": [
+            "ReadWriteOnce"
+          ],
+          "storageClassName": "manual",
+          "resources": {
+            "requests": {
+              "storage": "1Gi"
+            }
+          }
+        }
+      }
+    },
+    {
+      "patch": "deployment/redis-cart",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "volumes": [
+                {
+                  "name": "redis-data",
+                  "emptyDir": null,
+                  "persistentVolumeClaim": {
+                    "claimName": "redis-cart-data"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The volume's node affinity key is misspelled (kubernets.io/hostname), so no node matches it.",
+  "proof": [
+    "kubernets.io/hostname",
+    "volume node affinity conflict"
+  ],
+  "fix": "Fix the key to kubernetes.io/hostname (volumes are immutable: recreate it).",
+  "cleanup": [
+    {
+      "run": [
+        "kubectl",
+        "delete",
+        "pv",
+        "redis-pv",
+        "--ignore-not-found"
+      ]
+    }
+  ]
+}

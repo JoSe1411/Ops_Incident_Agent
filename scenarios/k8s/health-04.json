@@ -1,0 +1,46 @@
+{
+  "id": "health-04",
+  "group": "health",
+  "kind": "misleading",
+  "based_on": [
+    "k13"
+  ],
+  "symptom": "The shop home page is down for all users.",
+  "steps": [
+    {
+      "patch": "deployment/frontend",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "readinessProbe": {
+                    "httpGet": {
+                      "host": "localhost"
+                    }
+                  },
+                  "livenessProbe": {
+                    "httpGet": {
+                      "host": "localhost"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "frontend"
+    }
+  ],
+  "cause": "The probes set host: localhost, so the kubelet calls the node itself instead of the pod.",
+  "proof": [
+    "host: localhost",
+    "Readiness probe failed"
+  ],
+  "fix": "Remove the host field from both probes."
+}

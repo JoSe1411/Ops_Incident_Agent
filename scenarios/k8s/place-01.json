@@ -1,0 +1,42 @@
+{
+  "id": "place-01",
+  "group": "placement",
+  "kind": "plain",
+  "based_on": [
+    "k43",
+    "k59"
+  ],
+  "symptom": "The deploy job timed out waiting for the new checkoutservice to start.",
+  "steps": [
+    {
+      "patch": "deployment/checkoutservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "resources": {
+                    "requests": {
+                      "cpu": "64"
+                    },
+                    "limits": {
+                      "cpu": "64"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The new checkoutservice asks for 64 CPUs; no node has that much free.",
+  "proof": [
+    "cpu: 64",
+    "Insufficient cpu"
+  ],
+  "fix": "Request a realistic amount (100m)."
+}

@@ -1,0 +1,119 @@
+# Ops incident agent
+
+An AI agent that investigates failed deployment jobs. It reads the job's logs with a small set of read-only tools, writes a report that cites the exact log lines behind each claim, and proposes a re-run or a ticket. A person approves or rejects. Only then does plain code carry out the action.
+
+No agent framework is used: the loop, the worker leases, the recovery after crashes and the model fallback are written in Python on top of PostgreSQL.
+
+## Status
+
+This is a learning project that runs on one laptop, on **synthetic logs**, with a **fake CI service and a fake ticket service**.
+
+- **Built and tested:** everything described below. The automated tests use scripted stand-ins for the model.
+- **Not measured yet:** how often the diagnosis is right. The evaluation is built, but no real model has been run through it. The adapters for Gemini, Groq and OpenRouter have not been tried against the live services either.
+- **Not guaranteed:** exactly-once actions. If a request from a dead worker is still travelling when the next worker looks, the action could happen twice. Only a service that rejects repeated tags can close that gap.
+
+### Measured results
+
+Written by code from the saved test results. `ops-agent verify-m10` fails if this table and the results differ. "Tag check" is the step where a new worker asks the service "did this already happen?" before it sends anything again.
+
+<!-- measured: start -->
+| Test | Result |
+|---|---|
+| Worker killed with `kill -9` while acting, tag check on | 100 cases. Re-run executed 1 time: 100. Ticket opened 1 time: 100. Notebook steps lost: 0, duplicated: 0 |
+| Worker killed with `kill -9` while acting, tag check off | 100 cases. Re-run executed 1 time: 67, 2 times: 33. Ticket opened 1 time: 63, 2 times: 37. Notebook steps lost: 0, duplicated: 0 |
+| Service did the work, reply lost, tag check on | 100 cases. Re-run executed 1 time: 100. Ticket opened 1 time: 100. Notebook steps lost: 0, duplicated: 0 |
+| Service did the work, reply lost, tag check off | 100 cases. Re-run executed 3 times: 100. Ticket opened 0 times: 100. Notebook steps lost: 0, duplicated: 0 |
+| Forced provider failures | 100 cases, 805 forced failures, 85 cases finished normally, 15 handed over a partial report after three invalid requests, 78 used both providers |
+| Oversized log (20004 lines, one of 5 MB) | finished in 5.0 s; largest tool answer 8258 characters |
+| Diagnosis accuracy | not measured yet: no real model has been run |
+<!-- measured: end -->
+
+The model in these tests is a script, so they measure the machinery around the model, not its answers.
+
+## How it works
+
+1. **Intake (plain code).** A poller finds failed runs. Secrets are masked when logs are loaded. The first error becomes a signature, which is used to look for similar confirmed past cases.
+2. **Investigation (model).** The model can only request fixed, read-only tools with capped output. Each step is saved before the next one starts. Step and token limits end a case that goes nowhere.
+3. **Report (checked by code).** Every cited log line must exist and belong to this run. This proves that the evidence is real, not that the conclusion is right.
+4. **Approval (person).** The approver sees the report, the evidence and the exact ticket text. The approval is tied to a fingerprint of that report.
+5. **Action (plain code).** Just before acting, the worker checks that nothing has changed since the approval. Each action carries a tag, so the next worker can find out whether it already happened.
+6. **Learning.** Only diagnoses that a person confirmed become past cases.
+
+### If a worker dies
+
+A worker holds a case for 60 seconds at a time and keeps renewing. If it dies, another worker continues from the saved steps. Each takeover gets a new attempt number, and writes with an old number are refused. After three silent deaths the case is set aside for a person.
+
+### If the logs are hostile
+
+Log text can contain instructions aimed at the model. The design assumes that the model can be fooled and limits what that can achieve:
+
+- The model has no approve, shell or SQL tool. Its tools use a read-only database login.
+- Database triggers refuse changes to saved steps and approvals.
+- After `scripts/harden_db.sh`, only a separate approver login with a typed password can write approvals.
+- Suspicious lines are marked for the approver. A small second model can add warnings but can never remove them.
+- Tickets the system opens by itself are grouped and limited per hour.
+
+A Postgres administrator can still change anything, and an approver can still approve a wrong report.
+
+## Run it
+
+Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and PostgreSQL 16 with pgvector.
+
+```bash
+cp .env.example .env               # set the two database passwords and the two fake service tokens
+uv sync --all-extras
+bash scripts/bootstrap_db.sh       # asks for sudo to create the databases and logins
+uv run ops-agent db-init
+uv run ops-agent generate && uv run ops-agent load
+bash scripts/harden_db.sh          # sets the approver's password; rerun after schema changes
+```
+
+Then, with a model key in `.env`:
+
+```bash
+uv run ops-agent fake-ci           # each in its own terminal
+uv run ops-agent fake-tickets
+uv run ops-agent worker
+uv run ops-agent intake 7          # open a case for failed run 7
+uv run ops-agent cases
+uv run ops-agent show 1
+uv run ops-agent approve 1 --help
+```
+
+### Kubernetes cases (new, tried on five practice cases so far)
+
+The agent can also investigate a live Kubernetes namespace through a read-only account. The code is tested only against a stand-in `kubectl` and a scripted model. The practice cluster needs Docker, kind and kubectl.
+
+```bash
+uv run ops-agent k8s-setup                               # practice cluster, demo shop, read-only account
+uv run ops-agent k8s-run crash-01                        # break the shop, then investigate
+uv run ops-agent investigate "The cart page returns 500" # investigate anything, from a description
+uv run ops-agent approve 1 --help                        # the approved fix is printed; you apply it
+uv run ops-agent applied 1                               # after applying it: did it work?
+uv run ops-agent watch                                   # open cases when something stays broken
+```
+
+For your own cluster, set `namespaces` under `[kubernetes]` in `config.toml`, then run `uv run ops-agent k8s-account --context <name>`. This uses your admin access once, to create the read-only account; the agent itself only ever uses that account. It cannot read Secrets or change anything.
+
+## Test and measure it
+
+All of this runs in a separate database, `ops_agent_test`.
+
+```bash
+uv run pytest
+uv run ops-agent chaos             # 100 rounds of each failure test
+uv run ops-agent eval run          # 35 tuning incidents, three configurations; needs a model key
+uv run ops-agent eval run --holdout
+uv run ops-agent eval sample 10    # grade ten answers blind, then: eval agreement
+uv run ops-agent eval failures     # the answers that were not correct, and a first guess why
+```
+
+`uv run ops-agent eval run --public` runs the agent on 30 real cases instead: 24 failed GitHub Actions runs whose fix commit shows the cause, 4 labelled OpenStack failures and 2 OpenStack windows without one. Build the set once with `uv run scripts/build_public_set.py`; it goes to `data/public` and stays out of git, because the CI dataset states no licence of its own. A case counts as correct when the answer names the right file or VM, cites a line that shows the failure and, for CI, gives the right failure type. `data/public/README.md` lists the sources and limits.
+
+`eval run` compares the agent with memory, the agent without memory, and a baseline that makes one model call on the first error. When a provider's daily limit stops it, the same command with `--out <folder>` continues. `--fake-model` tries the command without a key; its numbers mean nothing.
+
+## Not included
+
+Automatic fixes, a web UI, email, single sign-on and role management, real OpenStack, paid models, parent/child failure categories, automatic promotion of new categories, a "this is data, not instructions" prompt wrapper, and log platforms such as Elasticsearch or Loki.
+
+The full plan is in [MASTER_PLAN.md](MASTER_PLAN.md).

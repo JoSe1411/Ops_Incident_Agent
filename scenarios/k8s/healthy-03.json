@@ -1,0 +1,38 @@
+{
+  "id": "healthy-03",
+  "group": "healthy",
+  "kind": "misleading",
+  "based_on": [
+    "k56"
+  ],
+  "symptom": "Placing an order fails; all pods are Running and Ready.",
+  "steps": [
+    {
+      "patch": "deployment/checkoutservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "env": [
+                    {
+                      "name": "PAYMENT_SERVICE_ADDR",
+                      "value": ":50051"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The payment address lost its host name (as when a shell replaces $VAR with nothing), so checkout cannot reach paymentservice.",
+  "proof": [
+    "PAYMENT_SERVICE_ADDR=:50051"
+  ],
+  "fix": "Set PAYMENT_SERVICE_ADDR to paymentservice:50051."
+}

@@ -1,0 +1,30 @@
+{
+  "id": "healthy-02",
+  "group": "healthy",
+  "kind": "silent",
+  "based_on": [
+    "k07"
+  ],
+  "symptom": "Product pages fail to load, yet all pods are Running and Ready.",
+  "steps": [
+    {
+      "patch": "service/productcatalogservice",
+      "body": {
+        "spec": {
+          "ports": [
+            {
+              "port": 3550,
+              "targetPort": 3551
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "cause": "The Service sends traffic to port 3551, but the container listens on 3550.",
+  "proof": [
+    "targetPort: 3551",
+    "containerPort: 3550"
+  ],
+  "fix": "Set targetPort to 3550."
+}

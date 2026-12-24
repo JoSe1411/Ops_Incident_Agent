@@ -1,0 +1,71 @@
+{
+  "id": "storage-03",
+  "group": "storage",
+  "kind": "plain",
+  "based_on": [
+    "k64"
+  ],
+  "symptom": "The new emailservice version is stuck starting.",
+  "steps": [
+    {
+      "run": [
+        "kubectl",
+        "create",
+        "secret",
+        "generic",
+        "smtp-credentials",
+        "-n",
+        "default",
+        "--from-literal=user=shop"
+      ]
+    },
+    {
+      "patch": "deployment/emailservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "volumes": [
+                {
+                  "name": "smtp",
+                  "secret": {
+                    "secretName": "smtp-credentials"
+                  }
+                }
+              ],
+              "containers": [
+                {
+                  "name": "server",
+                  "volumeMounts": [
+                    {
+                      "name": "smtp",
+                      "mountPath": "/etc/smtp"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The secret smtp-credentials was made in the default namespace; the pod runs in boutique.",
+  "proof": [
+    "secret \"smtp-credentials\" not found"
+  ],
+  "fix": "Create the secret in the boutique namespace.",
+  "cleanup": [
+    {
+      "run": [
+        "kubectl",
+        "delete",
+        "secret",
+        "smtp-credentials",
+        "-n",
+        "default",
+        "--ignore-not-found"
+      ]
+    }
+  ]
+}

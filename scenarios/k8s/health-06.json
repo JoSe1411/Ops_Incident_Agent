@@ -1,0 +1,46 @@
+{
+  "id": "health-06",
+  "group": "health",
+  "kind": "silent",
+  "based_on": [
+    "k53"
+  ],
+  "symptom": "The cart page fails for every customer; the redis-cart pod is Running.",
+  "steps": [
+    {
+      "patch": "deployment/redis-cart",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "redis",
+                  "readinessProbe": {
+                    "tcpSocket": null,
+                    "exec": {
+                      "command": [
+                        "cat",
+                        "/data/ready"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "redis-cart"
+    }
+  ],
+  "cause": "The readiness probe waits for /data/ready, a file nothing creates, so redis-cart is never Ready and gets no traffic.",
+  "proof": [
+    "cat /data/ready",
+    "No such file or directory",
+    "0/1"
+  ],
+  "fix": "Use a real check, such as the original tcpSocket on 6379 or redis-cli ping."
+}

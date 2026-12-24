@@ -1,0 +1,43 @@
+{
+  "id": "health-02",
+  "group": "health",
+  "kind": "misleading",
+  "based_on": [
+    "k76"
+  ],
+  "symptom": "Customers cannot finish checkout: placing an order fails.",
+  "steps": [
+    {
+      "patch": "deployment/emailservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "env": [
+                    {
+                      "name": "PORT",
+                      "value": "9000"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "emailservice"
+    }
+  ],
+  "cause": "emailservice now listens on port 9000, but its probes and Service use 8080, so it is restarted and checkout cannot send the confirmation.",
+  "proof": [
+    "PORT=9000",
+    "8080",
+    "Liveness probe failed"
+  ],
+  "fix": "Remove PORT=9000 (or align probes and Service targetPort with it)."
+}

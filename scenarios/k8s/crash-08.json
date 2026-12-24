@@ -1,0 +1,42 @@
+{
+  "id": "crash-08",
+  "group": "crash",
+  "kind": "silent",
+  "based_on": [
+    "k33"
+  ],
+  "symptom": "Test traffic to the shop stopped.",
+  "steps": [
+    {
+      "patch": "deployment/loadgenerator",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "main",
+                  "command": [
+                    "sh",
+                    "-c",
+                    "echo starting load",
+                    "locust --host=\"http://${FRONTEND_ADDR}\" --headless -u 10 -r 1"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "loadgenerator"
+    }
+  ],
+  "cause": "sh -c runs only its first argument as the script; locust is a separate list item and never runs.",
+  "proof": [
+    "\"sh\", \"-c\", \"echo starting load\"",
+    "starting load"
+  ],
+  "fix": "Join the commands into one script string after -c."
+}

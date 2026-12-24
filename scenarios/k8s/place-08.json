@@ -1,0 +1,113 @@
+{
+  "id": "place-08",
+  "group": "placement",
+  "kind": "silent",
+  "based_on": [
+    "k08"
+  ],
+  "symptom": "A change to give redis-cart permanent storage was deployed but never finished.",
+  "steps": [
+    {
+      "apply": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolume",
+        "metadata": {
+          "name": "redis-pv",
+          "labels": {}
+        },
+        "spec": {
+          "capacity": {
+            "storage": "1Gi"
+          },
+          "accessModes": [
+            "ReadWriteOnce"
+          ],
+          "volumeMode": "Filesystem",
+          "storageClassName": "manual",
+          "local": {
+            "path": "/var/local-redis"
+          },
+          "nodeAffinity": {
+            "required": {
+              "nodeSelectorTerms": [
+                {
+                  "matchExpressions": [
+                    {
+                      "key": "kubernetes.io/hostname",
+                      "operator": "In",
+                      "values": [
+                        "shop-control-plane"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "apply": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": {
+          "name": "redis-cart-data"
+        },
+        "spec": {
+          "accessModes": [
+            "ReadWriteOnce"
+          ],
+          "storageClassName": "manual",
+          "resources": {
+            "requests": {
+              "storage": "1Gi"
+            }
+          },
+          "selector": {
+            "matchLabels": {
+              "tier": "production"
+            }
+          }
+        }
+      }
+    },
+    {
+      "patch": "deployment/redis-cart",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "volumes": [
+                {
+                  "name": "redis-data",
+                  "emptyDir": null,
+                  "persistentVolumeClaim": {
+                    "claimName": "redis-cart-data"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The claim selects volumes labelled tier=production, but the only volume has no such label.",
+  "proof": [
+    "tier: production",
+    "Pending"
+  ],
+  "fix": "Add the label to the volume or remove the selector.",
+  "cleanup": [
+    {
+      "run": [
+        "kubectl",
+        "delete",
+        "pv",
+        "redis-pv",
+        "--ignore-not-found"
+      ]
+    }
+  ]
+}

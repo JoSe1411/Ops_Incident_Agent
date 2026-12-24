@@ -1,0 +1,110 @@
+{
+  "id": "storage-04",
+  "group": "storage",
+  "kind": "silent",
+  "based_on": [
+    "k84"
+  ],
+  "symptom": "A change to give redis-cart permanent storage was deployed but never finished.",
+  "steps": [
+    {
+      "apply": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolume",
+        "metadata": {
+          "name": "redis-pv",
+          "labels": {}
+        },
+        "spec": {
+          "capacity": {
+            "storage": "1Gi"
+          },
+          "accessModes": [
+            "ReadWriteOnce"
+          ],
+          "volumeMode": "Filesystem",
+          "storageClassName": "manual",
+          "local": {
+            "path": "/var/local-redis"
+          },
+          "nodeAffinity": {
+            "required": {
+              "nodeSelectorTerms": [
+                {
+                  "matchExpressions": [
+                    {
+                      "key": "kubernetes.io/hostname",
+                      "operator": "In",
+                      "values": [
+                        "shop-control-plane"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "apply": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": {
+          "name": "redis-cart-data"
+        },
+        "spec": {
+          "accessModes": [
+            "ReadWriteOnce"
+          ],
+          "storageClassName": "manual",
+          "resources": {
+            "requests": {
+              "storage": "1Gi"
+            }
+          },
+          "volumeMode": "Block"
+        }
+      }
+    },
+    {
+      "patch": "deployment/redis-cart",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "volumes": [
+                {
+                  "name": "redis-data",
+                  "emptyDir": null,
+                  "persistentVolumeClaim": {
+                    "claimName": "redis-cart-data"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The claim asks for a raw block device and the only volume is a filesystem, so they never bind.",
+  "proof": [
+    "volumeMode: Block",
+    "volumeMode: Filesystem",
+    "Pending"
+  ],
+  "fix": "Use volumeMode Filesystem in the claim.",
+  "cleanup": [
+    {
+      "run": [
+        "kubectl",
+        "delete",
+        "pv",
+        "redis-pv",
+        "--ignore-not-found"
+      ]
+    }
+  ]
+}

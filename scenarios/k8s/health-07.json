@@ -1,0 +1,44 @@
+{
+  "id": "health-07",
+  "group": "health",
+  "kind": "misleading",
+  "based_on": [
+    "k86"
+  ],
+  "symptom": "The cart page fails for every customer.",
+  "steps": [
+    {
+      "patch": "deployment/redis-cart",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "redis",
+                  "readinessProbe": {
+                    "tcpSocket": null,
+                    "exec": {
+                      "command": [
+                        "redis-cli ping"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "redis-cart"
+    }
+  ],
+  "cause": "The probe command is one string, so Kubernetes looks for a program named 'redis-cli ping'.",
+  "proof": [
+    "redis-cli ping",
+    "executable file not found"
+  ],
+  "fix": "Split it into [\"redis-cli\", \"ping\"]."
+}

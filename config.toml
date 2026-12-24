@@ -1,0 +1,146 @@
+[database]
+host = "127.0.0.1"
+port = 5432
+dbname = "ops_agent"
+rw_user = "agent_rw"
+ro_user = "agent_tools_ro"
+
+[lease]
+duration_s = 60
+heartbeat_s = 15
+demo_duration_s = 10
+demo_heartbeat_s = 3
+demo_mode = false
+
+[limits]
+wrap_up_at = 0.8
+stuck_no_new_evidence = 6
+invalid_in_a_row = 3
+quarantine_after = 3
+
+[limits.severity.low]
+max_steps = 25
+max_tokens = 200000
+
+[limits.severity.medium]
+max_steps = 25
+max_tokens = 200000
+
+[limits.severity.high]
+max_steps = 40
+max_tokens = 400000
+
+[limits.severity.critical]
+max_steps = 40
+max_tokens = 400000
+
+[tools]
+max_lines = 200
+max_tokens = 4000
+blob_threshold_kb = 64
+
+[[providers]]  # paid, and used first when ANTHROPIC_API_KEY is set
+name = "anthropic"
+model = "claude-haiku-5-5"
+reader_model = "claude-haiku-5-5"
+context_limit = 90000  # prompts over 100,000 tokens cost 5 times as much
+daily_request_quota = 500  # also the spending limit
+price_in_per_million = 0.10
+price_out_per_million = 0.50
+
+[[providers]]
+name = "gemini"
+model = "gemini-3.5-flash-lite"  # 2.5-flash: listed shutdown 2026-12-01
+reader_model = "gemini-3.5-flash-lite"  # the second reader (D21)
+context_limit = 1000000
+daily_request_quota = 250
+price_in_per_million = 0.0
+price_out_per_million = 0.0
+
+[[providers]]
+name = "groq"
+model = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile: gone, 2026-12-17
+reader_model = "openai/gpt-oss-20b"
+context_limit = 128000
+daily_request_quota = 1000
+price_in_per_million = 0.0
+price_out_per_million = 0.0
+
+[[providers]]
+name = "openrouter"
+model = "z-ai/glm-5.3:free"
+reader_model = "z-ai/glm-5.3:free"
+context_limit = 128000
+daily_request_quota = 50  # free tier until $10 of credit is bought
+price_in_per_million = 0.0
+price_out_per_million = 0.0
+
+[fallback]
+retries = 2
+waits_s = [5, 15]
+critical_max_wait_s = 10
+breaker_failures = 3
+breaker_skip_s = 300
+
+[approval]
+high_critical_remind_min = 15
+high_critical_escalate_min = 30
+high_critical_expire_hours = 4
+low_medium_remind_hour = 9
+low_medium_escalate_working_days = 1
+low_medium_expire_days = 3
+
+[people]
+escalation_contact = "oncall-lead"
+
+[[people.approvers]]
+username = "loaspoas"
+display_name = "Local Operator"
+
+[memory]
+similarity_threshold = 0.75
+top_k = 5
+embedding_model = "BAAI/bge-small-en-v1.5"
+
+[ci]
+base_url = "http://127.0.0.1:8081"
+records = "data/fake_ci.jsonl"        # the fake CI's own record of what it ran
+allowed_jobs = [
+    "deploy-prod-openstack",
+    "deploy-prod-network",
+    "deploy-prod-storage",
+    "deploy-prod-control-plane",
+    "verify-lab-smoke",
+    "verify-lab-compute",
+]
+
+[tickets]
+base_url = "http://127.0.0.1:8082"
+records = "data/fake_tickets.jsonl"
+max_auto_per_hour = 5  # tickets the system opens by itself; the rest share one summary ticket
+
+[actions]
+timeout_s = 10    # per request to the CI or ticket service
+tries = 3         # then give up and ask a person to check
+wait_s = 2
+
+[safety]
+protection_enabled = true
+
+[synthetic]
+output_dir = "data/synthetic"
+seed = 42
+
+[kubernetes]
+kubeconfig = ".kube/ops-agent.kubeconfig"  # holds only the read-only account; made by k8s-setup or k8s-account
+context = "ops-agent"
+namespace = "boutique"                     # where to look unless --namespace says otherwise
+namespaces = ["boutique", "default"]       # everything the agent may read
+max_steps = 15                             # AGENT_MAX_STEPS in .env or --max-steps wins
+max_tokens = 200000
+check_wait_s = 90                          # how long 'applied' waits for the fix to work
+
+[watch]
+interval_s = 15
+fail_for_s = 120  # a failure must last this long before it opens a case
+pages = []        # app pages to request, for example ["http://127.0.0.1:8080/"]

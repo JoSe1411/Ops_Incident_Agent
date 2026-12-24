@@ -1,0 +1,42 @@
+{
+  "id": "crash-07",
+  "group": "crash",
+  "kind": "silent",
+  "based_on": [
+    "k32"
+  ],
+  "symptom": "Test traffic to the shop stopped; the load generator keeps restarting.",
+  "steps": [
+    {
+      "patch": "deployment/loadgenerator",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "main",
+                  "command": [
+                    "sh",
+                    "-c",
+                    "locust --host=\"http://${FRONTEND_ADDR}\" --headless -u 10 -r 1 &"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "loadgenerator"
+    }
+  ],
+  "cause": "The start command runs locust in the background (&) and returns, so the main process exits at once.",
+  "proof": [
+    "&",
+    "Completed",
+    "exit code 0"
+  ],
+  "fix": "Run locust in the foreground (remove the trailing &)."
+}

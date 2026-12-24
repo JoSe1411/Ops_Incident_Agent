@@ -1,0 +1,46 @@
+{
+  "id": "health-08",
+  "group": "health",
+  "kind": "plain",
+  "based_on": [
+    "k89"
+  ],
+  "symptom": "Ads stopped showing on product pages.",
+  "steps": [
+    {
+      "patch": "deployment/adservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "livenessProbe": {
+                    "grpc": null,
+                    "exec": {
+                      "command": [
+                        "/bin/grpc_health_probe",
+                        "-addr=:9555"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "adservice"
+    }
+  ],
+  "cause": "The liveness probe runs grpc_health_probe, which is not in the image, so the container is killed again and again.",
+  "proof": [
+    "/bin/grpc_health_probe",
+    "no such file or directory",
+    "Liveness probe failed"
+  ],
+  "fix": "Use the built-in grpc probe on port 9555."
+}

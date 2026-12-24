@@ -1,0 +1,30 @@
+{
+  "id": "healthy-04",
+  "group": "healthy",
+  "kind": "misleading",
+  "based_on": [
+    "k07"
+  ],
+  "symptom": "Placing an order fails; all pods are Running and Ready.",
+  "steps": [
+    {
+      "patch": "service/emailservice",
+      "body": {
+        "spec": {
+          "ports": [
+            {
+              "port": 5000,
+              "targetPort": 5000
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "cause": "The emailservice Service sends traffic to port 5000, but the container listens on 8080.",
+  "proof": [
+    "targetPort: 5000",
+    "containerPort: 8080"
+  ],
+  "fix": "Set targetPort back to 8080."
+}

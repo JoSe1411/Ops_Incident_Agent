@@ -1,0 +1,36 @@
+{
+  "id": "image-01",
+  "group": "image",
+  "kind": "plain",
+  "based_on": [
+    "k11",
+    "k30"
+  ],
+  "symptom": "The release of productcatalogservice never rolled out.",
+  "steps": [
+    {
+      "patch": "deployment/productcatalogservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "image": "us-central1-docker.pkg.dev/google-samples/microservices-demo/productcatalogservice:v0.10.77"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The image tag v0.10.77 does not exist in the registry.",
+  "proof": [
+    "v0.10.77",
+    "not found",
+    "ImagePullBackOff"
+  ],
+  "fix": "Use an existing tag (v0.10.7)."
+}

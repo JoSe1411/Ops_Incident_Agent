@@ -1,0 +1,27 @@
+{
+  "id": "healthy-01",
+  "group": "healthy",
+  "kind": "silent",
+  "based_on": [
+    "k06"
+  ],
+  "symptom": "Adding to the cart fails, yet every pod is Running and Ready.",
+  "steps": [
+    {
+      "patch": "service/cartservice",
+      "body": {
+        "spec": {
+          "selector": {
+            "app": "cart"
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The cartservice Service selects app=cart, but the pods are labelled app=cartservice, so it has no endpoints.",
+  "proof": [
+    "selector: app=cart",
+    "Endpoints: <none>"
+  ],
+  "fix": "Set the selector back to app=cartservice."
+}

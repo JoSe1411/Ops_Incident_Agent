@@ -1,0 +1,41 @@
+{
+  "id": "place-02",
+  "group": "placement",
+  "kind": "misleading",
+  "based_on": [
+    "k35"
+  ],
+  "symptom": "The deploy job timed out waiting for the new currencyservice.",
+  "steps": [
+    {
+      "patch": "deployment/currencyservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "resources": {
+                    "requests": {
+                      "cpu": "50M"
+                    },
+                    "limits": {
+                      "cpu": "50M"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The CPU amount is written 50M (50 million CPUs) instead of 50m (a twentieth of a CPU).",
+  "proof": [
+    "cpu: 50M",
+    "Insufficient cpu"
+  ],
+  "fix": "Write 50m."
+}

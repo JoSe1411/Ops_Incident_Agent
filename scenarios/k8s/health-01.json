@@ -1,0 +1,48 @@
+{
+  "id": "health-01",
+  "group": "health",
+  "kind": "plain",
+  "based_on": [
+    "k85",
+    "k76"
+  ],
+  "symptom": "The shop home page is down for all users.",
+  "steps": [
+    {
+      "patch": "deployment/frontend",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "readinessProbe": {
+                    "httpGet": {
+                      "port": 8081
+                    }
+                  },
+                  "livenessProbe": {
+                    "httpGet": {
+                      "port": 8081
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "frontend"
+    }
+  ],
+  "cause": "The frontend probes check port 8081, but the server listens on 8080, so the pod is never Ready and keeps being restarted.",
+  "proof": [
+    "port: 8081",
+    "connect: connection refused",
+    "containerPort: 8080"
+  ],
+  "fix": "Point both probes at port 8080."
+}

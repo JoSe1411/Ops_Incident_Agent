@@ -1,0 +1,27 @@
+{
+  "id": "crash-05",
+  "group": "crash",
+  "kind": "silent",
+  "based_on": [
+    "k21",
+    "k02"
+  ],
+  "symptom": "Several customers say the items in their cart vanished about ten minutes ago. No alert fired.",
+  "steps": [
+    {
+      "run": [
+        "kubectl",
+        "delete",
+        "pod",
+        "-l",
+        "app=redis-cart"
+      ]
+    }
+  ],
+  "cause": "Carts are stored on an emptyDir volume, which is deleted with the pod; the redis-cart pod was replaced, so all carts were lost.",
+  "proof": [
+    "emptyDir: {}",
+    "redis-cart pod age is minutes"
+  ],
+  "fix": "Store Redis data on a PersistentVolumeClaim instead of emptyDir."
+}

@@ -1,0 +1,80 @@
+{
+  "id": "place-06",
+  "group": "placement",
+  "kind": "silent",
+  "based_on": [
+    "k15",
+    "k61"
+  ],
+  "symptom": "A change to give redis-cart permanent storage was deployed but never finished.",
+  "steps": [
+    {
+      "apply": {
+        "apiVersion": "storage.k8s.io/v1",
+        "kind": "StorageClass",
+        "metadata": {
+          "name": "shop-local"
+        },
+        "provisioner": "kubernetes.io/no-provisioner",
+        "volumeBindingMode": "Immediate"
+      }
+    },
+    {
+      "apply": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": {
+          "name": "redis-cart-data"
+        },
+        "spec": {
+          "accessModes": [
+            "ReadWriteOnce"
+          ],
+          "storageClassName": "shop-local",
+          "resources": {
+            "requests": {
+              "storage": "1Gi"
+            }
+          }
+        }
+      }
+    },
+    {
+      "patch": "deployment/redis-cart",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "volumes": [
+                {
+                  "name": "redis-data",
+                  "emptyDir": null,
+                  "persistentVolumeClaim": {
+                    "claimName": "redis-cart-data"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The storage class cannot create volumes itself (no-provisioner) and no volume was made by hand, so the claim stays Pending.",
+  "proof": [
+    "provisioner: kubernetes.io/no-provisioner",
+    "Pending"
+  ],
+  "fix": "Use the cluster's default class (standard) or create a matching volume.",
+  "cleanup": [
+    {
+      "run": [
+        "kubectl",
+        "delete",
+        "storageclass",
+        "shop-local",
+        "--ignore-not-found"
+      ]
+    }
+  ]
+}

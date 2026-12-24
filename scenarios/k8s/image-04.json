@@ -1,0 +1,51 @@
+{
+  "id": "image-04",
+  "group": "image",
+  "kind": "misleading",
+  "based_on": [
+    "k01"
+  ],
+  "symptom": "The new redis-cart build never started, but the image is on the node.",
+  "steps": [
+    {
+      "run": [
+        "docker",
+        "exec",
+        "shop-control-plane",
+        "ctr",
+        "-n",
+        "k8s.io",
+        "images",
+        "tag",
+        "--force",
+        "docker.io/library/redis:alpine",
+        "docker.io/boutique/redis:local"
+      ]
+    },
+    {
+      "patch": "deployment/redis-cart",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "redis",
+                  "image": "boutique/redis:local",
+                  "imagePullPolicy": "Always"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The image exists only on the node, but imagePullPolicy: Always forces a pull from Docker Hub, where it does not exist.",
+  "proof": [
+    "imagePullPolicy: Always",
+    "boutique/redis:local",
+    "pull access denied"
+  ],
+  "fix": "Set imagePullPolicy to IfNotPresent (or Never)."
+}

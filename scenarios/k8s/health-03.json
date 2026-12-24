@@ -1,0 +1,43 @@
+{
+  "id": "health-03",
+  "group": "health",
+  "kind": "silent",
+  "based_on": [
+    "k79"
+  ],
+  "symptom": "The shop home page is down; the frontend logs look normal.",
+  "steps": [
+    {
+      "patch": "deployment/frontend",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "server",
+                  "env": [
+                    {
+                      "name": "LISTEN_ADDR",
+                      "value": "127.0.0.1"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "frontend"
+    }
+  ],
+  "cause": "The frontend binds only to 127.0.0.1 inside the pod, so the kubelet's probes and the Service cannot reach it.",
+  "proof": [
+    "LISTEN_ADDR=127.0.0.1",
+    "starting server on 127.0.0.1:8080",
+    "connection refused"
+  ],
+  "fix": "Remove LISTEN_ADDR so it binds to all addresses."
+}

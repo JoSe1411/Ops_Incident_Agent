@@ -1,0 +1,71 @@
+{
+  "id": "storage-01",
+  "group": "storage",
+  "kind": "plain",
+  "based_on": [
+    "k48"
+  ],
+  "symptom": "The new frontend version is stuck starting.",
+  "steps": [
+    {
+      "run": [
+        "kubectl",
+        "create",
+        "configmap",
+        "frontend-banner",
+        "-n",
+        "default",
+        "--from-literal=text=Sale"
+      ]
+    },
+    {
+      "patch": "deployment/frontend",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "volumes": [
+                {
+                  "name": "banner",
+                  "configMap": {
+                    "name": "frontend-banner"
+                  }
+                }
+              ],
+              "containers": [
+                {
+                  "name": "server",
+                  "volumeMounts": [
+                    {
+                      "name": "banner",
+                      "mountPath": "/etc/banner"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The ConfigMap frontend-banner is in the default namespace; the pod runs in boutique, so it cannot be found.",
+  "proof": [
+    "configmap \"frontend-banner\" not found",
+    "namespace default"
+  ],
+  "fix": "Create the ConfigMap in the boutique namespace.",
+  "cleanup": [
+    {
+      "run": [
+        "kubectl",
+        "delete",
+        "configmap",
+        "frontend-banner",
+        "-n",
+        "default",
+        "--ignore-not-found"
+      ]
+    }
+  ]
+}

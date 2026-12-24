@@ -1,0 +1,31 @@
+{
+  "id": "place-03",
+  "group": "placement",
+  "kind": "plain",
+  "based_on": [
+    "k72"
+  ],
+  "symptom": "The new paymentservice version never started; the deploy job timed out.",
+  "steps": [
+    {
+      "patch": "deployment/paymentservice",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "nodeSelector": {
+                "nodePool": "cluster"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cause": "The pod asks for nodes with the label nodePool=cluster, and no node has it.",
+  "proof": [
+    "nodePool: cluster",
+    "didn't match Pod's node affinity/selector"
+  ],
+  "fix": "Remove the nodeSelector or label a node."
+}

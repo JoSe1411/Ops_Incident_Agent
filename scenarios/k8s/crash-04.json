@@ -1,0 +1,39 @@
+{
+  "id": "crash-04",
+  "group": "crash",
+  "kind": "plain",
+  "based_on": [
+    "k36",
+    "k55"
+  ],
+  "symptom": "The cart page fails for every customer after a base image change.",
+  "steps": [
+    {
+      "patch": "deployment/redis-cart",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "redis",
+                  "image": "arm64v8/redis:alpine"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "redis-cart"
+    }
+  ],
+  "cause": "The redis-cart image was built for a different CPU type (ARM) than the node.",
+  "proof": [
+    "arm64v8/redis:alpine",
+    "exec format error"
+  ],
+  "fix": "Use the multi-architecture image redis:alpine.",
+  "note": "Assumes an x86 laptop. On an ARM laptop use amd64/redis:alpine; Docker Desktop may emulate it and then nothing breaks."
+}
