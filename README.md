@@ -96,6 +96,8 @@ uv run ops-agent applied 1                               # after applying it: di
 uv run ops-agent watch                                   # open cases when something stays broken
 ```
 
+**Without a laptop:** the `Practice run` workflow in GitHub Actions does the same on a GitHub machine. Add `GEMINI_API_KEY` as a repository secret, then start it from the Actions tab with the scenarios to run (empty runs all 37). It sets up Postgres, the kind cluster and the read-only account, runs the cases, and saves the results with a `grading.md` (made by `scripts/grading_sheet.py`) as a download. On a public repository, anyone signed in to GitHub can download those results.
+
 For your own cluster, set `namespaces` under `[kubernetes]` in `config.toml`, then run `uv run ops-agent k8s-account --context <name>`. This uses your admin access once, to create the read-only account; the agent itself only ever uses that account. It cannot read Secrets or change anything.
 
 ## Test and measure it
