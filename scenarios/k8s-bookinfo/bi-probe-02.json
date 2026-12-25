@@ -1,0 +1,51 @@
+{
+  "id": "bi-probe-02",
+  "group": "bookinfo",
+  "kind": "misleading",
+  "based_on": [
+    "k76",
+    "k89"
+  ],
+  "symptom": "Book details come and go: they show on one refresh and are missing on the next.",
+  "steps": [
+    {
+      "patch": "deployment/details-v1",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "details",
+                  "livenessProbe": {
+                    "tcpSocket": {
+                      "port": 9090
+                    },
+                    "initialDelaySeconds": 5,
+                    "periodSeconds": 5,
+                    "failureThreshold": 2
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "shows": [
+    {
+      "kubectl": [
+        "get",
+        "events"
+      ],
+      "has": "Liveness probe failed"
+    }
+  ],
+  "cause": "The details liveness probe checks port 9090, but the app listens on 9080, so it is killed every few seconds.",
+  "proof": [
+    "Liveness probe failed",
+    "9090"
+  ],
+  "fix": "Point the liveness probe at port 9080."
+}

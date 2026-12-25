@@ -62,8 +62,28 @@ class KubeUnavailable(Exception):
     """The cluster or its login does not work, so no request can succeed."""
 
 
+def practice_app(cfg: AppConfig) -> tuple[str, dict[str, Any]] | None:
+    """The practice app on the kind cluster (§19.10), or None when the agent looks at a real cluster.
+
+    KUBE_APP in the environment wins over `app` in config.toml, so one checkout can run either app.
+    """
+    raw = cfg.raw["kubernetes"]
+    name = os.environ.get("KUBE_APP") or raw.get("app", "")
+    if not name:
+        return None
+    apps = raw.get("apps", {})
+    if name not in apps:
+        raise KubeUnavailable(f"no practice app {name!r}; config.toml has: {', '.join(apps) or 'none'}")
+    return name, apps[name]
+
+
 def settings(cfg: AppConfig) -> dict[str, Any]:
-    return cfg.raw["kubernetes"]
+    """[kubernetes] from config.toml. A practice app brings its own namespaces; the first is where it runs."""
+    found = dict(cfg.raw["kubernetes"])
+    if app := practice_app(cfg):
+        found["namespaces"] = list(app[1]["namespaces"])
+        found["namespace"] = found["namespaces"][0]
+    return found
 
 
 def run_kubectl(cfg: AppConfig, *args: str) -> subprocess.CompletedProcess[str]:

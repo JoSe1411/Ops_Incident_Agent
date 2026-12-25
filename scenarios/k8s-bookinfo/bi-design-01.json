@@ -1,0 +1,17 @@
+{
+  "id": "bi-design-01",
+  "group": "bookinfo",
+  "kind": "no-fault",
+  "based_on": [],
+  "symptom": "Customers see different things on the same book page: some see no stars, some black stars, some red stars.",
+  "steps": [],
+  "shows": [],
+  "cause": "Nothing is broken: three versions of reviews (v1 no stars, v2 black, v3 red) sit behind one Service, which spreads requests across all of them.",
+  "proof": [
+    "reviews-v1",
+    "reviews-v2",
+    "reviews-v3"
+  ],
+  "fix": "No fix is needed. To show one look, send traffic to one version (for example scale the others to 0).",
+  "note": "Tests that the agent does not invent a fault."
+}

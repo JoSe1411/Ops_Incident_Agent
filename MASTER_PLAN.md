@@ -566,7 +566,7 @@ Check these before writing code. They are the same kinds of mistake as in M1.
 
 Automatic fixes; web UI; Slack/email notifications; full role management or SSO; real OpenStack or DevStack; paid models; parent/child taxonomy; automatic taxonomy promotion; the "this is data, not instructions" wrapper on tool results (D18 #8, not chosen); log platforms such as Elasticsearch or Loki.
 
-## 19. Kubernetes live investigation (BUILT, BEING EVALUATED; D24–D41)
+## 19. Kubernetes live investigation (BUILT, BEING EVALUATED; D24–D43)
 
 Target: Online Boutique on a local kind cluster, namespace `boutique`, broken by the scenarios in `scenarios/k8s/`. When this section is complete it **replaces** §6 step 2 ("first error"), the log tools in §9.1 and the OpenStack parts of §10 and §13. Build it in the order of §19.12. Where this section and an earlier one disagree about a Kubernetes case, this section wins (for example, the optional webhook in §19.7 against §12.2 and §18).
 
@@ -672,6 +672,11 @@ Every fix has all four: a YAML diff, a `kubectl patch` command, a rollback comma
 
 - No app-specific knowledge in code or prompt: namespaces come from config; the prompt never names Online Boutique services or known faults.
 - Final test: a second open-source app the agent has never seen, with its own broken scenarios. Run once, with no changes to the agent, and report its score separately from the Online Boutique score.
+- **Second app (D43, 2026-12-25): Istio's Bookinfo** (Apache 2.0, `samples/bookinfo` at tag 1.24.2, images 1.20.2). Chosen because it shares nothing with Online Boutique: four services in four languages (Python, Ruby, Java, Node), HTTP instead of gRPC, no probes, and three versions of one service behind one Service. Small enough for a GitHub runner, and it needs no Istio.
+  - A practice app is a config entry, `[kubernetes.apps.<name>]`: its namespaces, manifest and scenario folder. `app` in config.toml, or `KUBE_APP`, picks it. Nothing in the agent changed: `kube_agent.py` and its prompt are as they were for the Online Boutique run, and a test checks that they name no Bookinfo service.
+  - 10 scenarios in `scenarios/k8s-bookinfo/`, each a fault kind from the real cases, written fresh: memory limit, missing image tag, Service selector, Service port, readiness and liveness probe ports, a wrong service domain, a CPU request no node has, a missing ConfigMap, and one with no fault (the three reviews versions look different on purpose).
+  - Each scenario has `shows` checks: the customer's page fetched through the API server, or a kubectl output. A fault counts only if the checks fail on the healthy app and pass once it is broken. A push that changes these files runs that check on GitHub Actions without a model.
+  - The run: Practice run with app `bookinfo`, once, then graded like the Online Boutique cases and reported on its own.
 
 ### 19.11 Starting a case, and defaults (D39, D40)
 
@@ -710,5 +715,5 @@ Each comes from a mistake seen in the 37 cases of `20261222-005919` and `2026122
 
 ### 19.14 Decide later, from results
 
-- Which second app to use (at K4).
+- A third app, after the Bookinfo score (K4 says to repeat with new apps).
 - The list of failure types, severity rules and past-case search for Kubernetes (after K3).

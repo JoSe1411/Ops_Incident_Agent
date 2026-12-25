@@ -1,0 +1,36 @@
+{
+  "id": "bi-port-01",
+  "group": "bookinfo",
+  "kind": "misleading",
+  "based_on": [
+    "k07"
+  ],
+  "symptom": "Every review that should show stars says the ratings service is unavailable. All pods are Running and Ready.",
+  "steps": [
+    {
+      "patch": "service/ratings",
+      "body": {
+        "spec": {
+          "ports": [
+            {
+              "port": 9080,
+              "targetPort": 9090
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "shows": [
+    {
+      "page": "productpage:9080/productpage",
+      "has": "Ratings service is currently unavailable"
+    }
+  ],
+  "cause": "The ratings Service sends traffic to port 9090, but the container listens on 9080.",
+  "proof": [
+    "targetPort: 9090",
+    "9080"
+  ],
+  "fix": "Set the ratings Service targetPort back to 9080."
+}

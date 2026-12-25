@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -457,11 +458,59 @@ def test_the_account_can_only_read(cfg) -> None:
     assert {i["roleRef"]["name"] for i in items if "roleRef" in i} == {"view", "ops-agent-cluster-read"}
 
 
-def test_every_scenario_file_can_be_run(cfg) -> None:
-    for scenario in kube_setup.load_scenarios(cfg, []):
+@pytest.mark.parametrize("app", ["boutique", "bookinfo"])
+def test_every_scenario_file_can_be_run(cfg, monkeypatch, app) -> None:
+    monkeypatch.setenv("KUBE_APP", app)
+    scenarios = kube_setup.load_scenarios(cfg, [])
+    assert len(scenarios) == {"boutique": 37, "bookinfo": 10}[app]
+    for scenario in scenarios:
         for step in scenario["steps"] + scenario.get("cleanup", []):
             assert set(step) in ({"patch", "body"}, {"apply"}, {"outage"}, {"run"})
             assert "run" not in step or step["run"][0] in ("kubectl", "docker", "kind")
+        for check in scenario.get("shows", []):
+            assert set(check) in ({"page", "has"}, {"kubectl", "has"}, {"kubectl", "lacks"})
+
+
+def test_a_practice_app_brings_its_own_namespaces(cfg, monkeypatch) -> None:
+    from ops_agent.kube import practice_app, settings
+    monkeypatch.setenv("KUBE_APP", "bookinfo")
+    assert settings(cfg)["namespace"] == "bookinfo" and settings(cfg)["namespaces"] == ["bookinfo", "default"]
+    assert kube_setup.rbac(settings(cfg)["namespaces"])[0]["metadata"]["namespace"] == "bookinfo"
+    monkeypatch.setenv("KUBE_APP", "nope")
+    with pytest.raises(kube_setup.KubeUnavailable, match="no practice app 'nope'"):
+        practice_app(cfg)
+    monkeypatch.delenv("KUBE_APP")
+    assert settings(cfg)["namespace"] == "boutique"
+
+
+def test_the_agent_knows_no_second_app_names() -> None:
+    """K4 is a fair test only if nothing the agent reads was written for Bookinfo (§19.10)."""
+    from ops_agent import kube_agent
+    words = ("bookinfo", "productpage", "ratings", "reviews", "details-v1")
+    text = Path(kube_agent.__file__).read_text().lower()
+    assert not [w for w in words if w in text]
+
+
+def test_a_fault_must_be_new_to_count(monkeypatch) -> None:
+    pages = {"before": "<html>All good</html>", "after": "Sorry, product reviews are currently unavailable"}
+    state = ["before"]
+
+    def admin(*args, **_):
+        if args[0] == "get" and args[1] == "--raw":
+            assert args[2] == "/api/v1/namespaces/bookinfo/services/productpage:9080/proxy/productpage"
+            return pages[state[0]]
+        if "pods" in args:
+            return "details-v1-1 0/1 Pending" if state[0] == "after" else "details-v1-1 1/1 Running"
+        raise kube_setup.KubeUnavailable('no endpoints available for service "productpage"')
+
+    checks = [{"page": "productpage:9080/productpage", "has": "product reviews are currently unavailable"},
+              {"kubectl": ["get", "pods"], "has": "Pending"}, {"kubectl": ["get", "pods"], "lacks": "Running"}]
+    assert kube_setup.fault_shows(admin, "bookinfo", checks) == [False, False, False]
+    state[0] = "after"
+    assert kube_setup.fault_shows(admin, "bookinfo", checks) == [True, True, True]
+    down = [{"page": "productpage:9080/productpage", "has": "no endpoints available"}]
+    assert kube_setup.fault_shows(lambda *a, **k: (_ for _ in ()).throw(
+        kube_setup.KubeUnavailable('no endpoints available for service "productpage"')), "bookinfo", down) == [True]
 
 
 def test_only_one_command_uses_the_shop_at_a_time(cfg, tmp_path):
@@ -523,11 +572,11 @@ def test_cleanup_frees_the_shop_first_and_never_waits_long(capsys) -> None:
             raise kube_setup.KubeUnavailable("timed out")
 
     scenario = {"id": "place-07", "cleanup": [{"run": ["kubectl", "delete", "pv", "redis-pv", "--ignore-not-found"]}]}
-    kube_setup.clean_up(admin, scenario)
-    assert calls[0][0][:3] == ("delete", "namespace", kube_setup.SHOP)
-    assert calls[1][0] == ("-n", kube_setup.SHOP, "delete", "pv", "redis-pv", "--ignore-not-found")
+    kube_setup.clean_up(admin, scenario, "boutique")
+    assert calls[0][0][:3] == ("delete", "namespace", "boutique")
+    assert calls[1][0] == ("-n", "boutique", "delete", "pv", "redis-pv", "--ignore-not-found")
     assert {t for _, t in calls} == {kube_setup.CLEANUP_TIMEOUT_S}
     assert "cleanup of place-07 (step) failed" in capsys.readouterr().out
     calls.clear()
-    kube_setup.clean_up(admin, {"id": "crash-01"})
+    kube_setup.clean_up(admin, {"id": "crash-01"}, "boutique")
     assert calls == []

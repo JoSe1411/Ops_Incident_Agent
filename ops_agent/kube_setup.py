@@ -20,13 +20,13 @@ from ops_agent.agent import investigate
 from ops_agent.config import AppConfig
 from ops_agent.db import get_connection
 from ops_agent.fallback import why_skip
-from ops_agent.kube import CLUSTER_WIDE, NAMESPACED, KubeUnavailable, run_kubectl, settings
+from ops_agent.kube import CLUSTER_WIDE, NAMESPACED, KubeUnavailable, practice_app, run_kubectl, settings
 from ops_agent.kube_agent import baseline, create_kube_case
 from ops_agent.notebook import load_steps
 from ops_agent.providers import Provider, ProviderUnavailable
 
 ACCOUNT = "ops-agent"
-CLUSTER, CONTEXT, SHOP = "shop", "kind-shop", "boutique"
+CLUSTER, CONTEXT = "shop", "kind-shop"
 _RESOURCES = {"persistentvolume": "persistentvolumes", "storageclass": "storageclasses.storage.k8s.io",
               "node": "nodes"}
 
@@ -141,20 +141,29 @@ def _shop_admin(cfg: AppConfig) -> Admin:
     return Admin(CONTEXT, path)
 
 
+def _app(cfg: AppConfig) -> tuple[str, dict[str, Any]]:
+    if not (app := practice_app(cfg)):
+        raise KubeUnavailable("no practice app chosen; set [kubernetes] app in config.toml or KUBE_APP")
+    return app
+
+
+def shop_namespace(cfg: AppConfig) -> str:
+    """Where the practice app runs: the first of its namespaces."""
+    return settings(cfg)["namespaces"][0]
+
+
 def _scenarios(cfg: AppConfig) -> Path:
-    return cfg.root_dir / "scenarios" / "k8s"
+    return cfg.root_dir / _app(cfg)[1]["scenarios"]
 
 
 def reset_shop(cfg: AppConfig) -> Admin:
-    """A fresh, healthy shop. Deleting the namespace also ends the account's token, so that is remade."""
-    if settings(cfg)["namespaces"][0] != SHOP:
-        raise KubeUnavailable(f"[kubernetes] namespaces in config.toml must start with {SHOP!r} for the shop")
-    admin = _shop_admin(cfg)
-    admin("delete", "namespace", SHOP, "--ignore-not-found", "--wait=true")
-    admin("create", "namespace", SHOP)
-    admin("-n", SHOP, "apply", "-f", str(_scenarios(cfg) / "online-boutique.yaml"))
+    """A fresh, healthy app. Deleting the namespace also ends the account's token, so that is remade."""
+    admin, shop = _shop_admin(cfg), shop_namespace(cfg)
+    admin("delete", "namespace", shop, "--ignore-not-found", "--wait=true")
+    admin("create", "namespace", shop)
+    admin("-n", shop, "apply", "-f", str(cfg.root_dir / _app(cfg)[1]["manifest"]))
     make_account(cfg, admin)
-    admin("-n", SHOP, "wait", "--for=condition=Available", "deployment", "--all", "--timeout=840s")
+    admin("-n", shop, "wait", "--for=condition=Available", "deployment", "--all", "--timeout=840s")
     return admin
 
 
@@ -180,15 +189,16 @@ def load_scenarios(cfg: AppConfig, ids: list[str]) -> list[dict[str, Any]]:
     return [found[i] for i in ids] if ids else list(found.values())
 
 
-def _do(admin: Admin, step: dict[str, Any], timeout: float = 900) -> None:
+def _do(admin: Admin, step: dict[str, Any], shop: str, timeout: float = 900) -> None:
     if "patch" in step:
-        admin("-n", SHOP, "patch", step["patch"], "--type=strategic", "-p", json.dumps(step["body"]))
+        kind = ["--type=json"] if isinstance(step["body"], list) else ["--type=strategic"]
+        admin("-n", shop, "patch", step["patch"], *kind, "-p", json.dumps(step["body"]))
     elif "apply" in step:
-        admin("-n", SHOP, "apply", "-f", "-", stdin=json.dumps(step["apply"]))
+        admin("-n", shop, "apply", "-f", "-", stdin=json.dumps(step["apply"]))
     elif "outage" in step:
-        admin("-n", SHOP, "delete", "replicaset", "-l", f"app={step['outage']}")
+        admin("-n", shop, "delete", "replicaset", "-l", f"app={step['outage']}")
     elif step["run"][0] == "kubectl":
-        namespace = [] if "-n" in step["run"] else ["-n", SHOP]
+        namespace = [] if "-n" in step["run"] else ["-n", shop]
         admin(*namespace, *step["run"][1:], timeout=timeout)
     else:  # docker or kind, from our own scenario files
         # The images are public, so a broken login helper in the person's own Docker settings must not matter.
@@ -199,10 +209,54 @@ def _do(admin: Admin, step: dict[str, Any], timeout: float = 900) -> None:
             raise KubeUnavailable(f"{' '.join(step['run'])} failed: {done.stderr.strip()[:400]}")
 
 
+PAGE_TRIES = 6  # a Service spreads requests over its pods, so one fetch can miss a fault in one version
+
+
+def _seen(admin: Admin, shop: str, check: dict[str, Any]) -> str:
+    """What a check looks at: a page fetched through the API server, or a kubectl command's output.
+
+    An error counts as output, because "no endpoints available" is often the very thing to see.
+    """
+    if "page" in check:
+        service, _, path = check["page"].partition("/")
+        asks = [("get", "--raw", f"/api/v1/namespaces/{shop}/services/{service}/proxy/{path}")] * PAGE_TRIES
+    else:
+        asks = [("-n", shop, *check["kubectl"])]
+    seen = []
+    for ask in asks:
+        try:
+            seen.append(admin(*ask, timeout=30))
+        except (KubeUnavailable, subprocess.SubprocessError) as exc:
+            seen.append(str(exc))
+    return "\n".join(seen)
+
+
+HEALTHY_WAIT_S, HEALTHY_TRIES = 15, 8
+
+
+def healthy_first(admin: Admin, shop: str, checks: list[dict[str, Any]]) -> list[bool]:
+    """The checks on the fresh app. A Deployment can be Available before the app answers, so wait a little."""
+    for tries_left in range(HEALTHY_TRIES - 1, -1, -1):
+        found = fault_shows(admin, shop, checks)
+        if not any(found) or not tries_left:
+            return found
+        time.sleep(HEALTHY_WAIT_S)
+    raise AssertionError("not reached")
+
+
+def fault_shows(admin: Admin, shop: str, checks: list[dict[str, Any]]) -> list[bool]:
+    """For each of a scenario's `shows` checks: does it hold now? `has` wants the text, `lacks` wants it gone."""
+    found = []
+    for check in checks:
+        text = _seen(admin, shop, check)
+        found.append(check["has"] in text if "has" in check else check["lacks"] not in text)
+    return found
+
+
 CLEANUP_TIMEOUT_S = 120
 
 
-def clean_up(admin: Admin, scenario: dict[str, Any]) -> None:
+def clean_up(admin: Admin, scenario: dict[str, Any], shop: str) -> None:
     """Undo what a scenario left outside the shop's namespace.
 
     The shop goes first: a volume that a pod or claim still uses cannot be deleted, and kubectl would
@@ -215,9 +269,9 @@ def clean_up(admin: Admin, scenario: dict[str, Any]) -> None:
     for what, step in steps:
         try:
             if step is None:
-                admin("delete", "namespace", SHOP, "--ignore-not-found", "--wait=true", timeout=CLEANUP_TIMEOUT_S)
+                admin("delete", "namespace", shop, "--ignore-not-found", "--wait=true", timeout=CLEANUP_TIMEOUT_S)
             else:
-                _do(admin, step, timeout=CLEANUP_TIMEOUT_S)
+                _do(admin, step, shop, timeout=CLEANUP_TIMEOUT_S)
         except (KubeUnavailable, subprocess.SubprocessError) as exc:
             print(f"WARNING: cleanup of {scenario['id']} ({what}) failed: {exc}")
 
@@ -248,7 +302,8 @@ def run_scenarios(
     Without a provider it only breaks the shop and shows the pods, to check the scenarios themselves.
     """
     scenarios, unfinished = load_scenarios(cfg, ids), []
-    out = cfg.root_dir / "data" / "eval" / "k8s" / datetime.now().strftime("%Y%m%d-%H%M%S")
+    app, shop = _app(cfg)[0], shop_namespace(cfg)
+    out = cfg.root_dir / "data" / "eval" / "k8s" / (datetime.now().strftime("%Y%m%d-%H%M%S") + f"-{app}")
     out.mkdir(parents=True)
     for i, scenario in enumerate(scenarios):
         if provider and _quota_used(cfg, provider):
@@ -257,20 +312,28 @@ def run_scenarios(
                   f"{' '.join([*unfinished, *(s['id'] for s in scenarios[i:])])}")
             return out
         print(f"\n=== {scenario['id']}: {scenario['symptom']}", flush=True)
-        result: dict[str, Any] = {**scenario, "grade": None}
+        result: dict[str, Any] = {**scenario, "app": app, "grade": None}
         admin = None
         try:
             admin = reset_shop(cfg)
+            checks = scenario.get("shows", [])
+            before = healthy_first(admin, shop, checks)
             for step in scenario["steps"]:
-                _do(admin, step)
+                _do(admin, step, shop)
             time.sleep(settle_s)
-            result["pods"] = admin("-n", SHOP, "get", "pods", "-o", "wide")
+            result["pods"] = admin("-n", shop, "get", "pods", "-o", "wide")
             print(result["pods"])
+            if checks:  # the fault must be new: absent on the healthy app, present after breaking it
+                after = fault_shows(admin, shop, checks)
+                result["fault_shows"] = all(after) and not any(before)
+                result["shows_result"] = [{"check": c, "before": b, "after": a}
+                                          for c, b, a in zip(checks, before, after)]
+                print(f"fault shows: {'yes' if result['fault_shows'] else 'NO'} {result['shows_result']}")
             if provider:
                 if with_baseline:
                     result["baseline"] = _patiently(
-                        cfg, provider, lambda: baseline(cfg, provider, scenario["symptom"], SHOP))
-                case_id = create_kube_case(cfg, scenario["symptom"], SHOP)
+                        cfg, provider, lambda: baseline(cfg, provider, scenario["symptom"], shop))
+                case_id = create_kube_case(cfg, scenario["symptom"], shop)
 
                 def look() -> dict[str, Any]:
                     case = investigate(cfg, provider, worker, case_id)  # carries on where the case stopped
@@ -295,7 +358,7 @@ def run_scenarios(
         finally:
             (out / f"{scenario['id']}.json").write_text(json.dumps(result, indent=2, default=str))
             if admin:
-                clean_up(admin, scenario)
+                clean_up(admin, scenario, shop)
     if unfinished:
         print(f"\nNot finished: {' '.join(unfinished)}")
     return out

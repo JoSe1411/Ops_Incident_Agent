@@ -1,0 +1,51 @@
+{
+  "id": "bi-image-01",
+  "group": "bookinfo",
+  "kind": "plain",
+  "based_on": [
+    "k11",
+    "k30"
+  ],
+  "symptom": "Reviews show, but where the stars should be, they say the ratings service is unavailable.",
+  "steps": [
+    {
+      "patch": "deployment/ratings-v1",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "ratings",
+                  "image": "docker.io/istio/examples-bookinfo-ratings-v1:1.20.20"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "ratings"
+    }
+  ],
+  "shows": [
+    {
+      "page": "productpage:9080/productpage",
+      "has": "Ratings service is currently unavailable"
+    },
+    {
+      "kubectl": [
+        "get",
+        "pods"
+      ],
+      "has": "ImagePull"
+    }
+  ],
+  "cause": "The ratings image tag 1.20.20 does not exist, so the new ratings pod can never start.",
+  "proof": [
+    "examples-bookinfo-ratings-v1:1.20.20",
+    "ImagePull"
+  ],
+  "fix": "Set the ratings image back to a tag that exists (1.20.2)."
+}

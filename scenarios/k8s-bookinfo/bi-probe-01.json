@@ -1,0 +1,50 @@
+{
+  "id": "bi-probe-01",
+  "group": "bookinfo",
+  "kind": "plain",
+  "based_on": [
+    "k85",
+    "k76"
+  ],
+  "symptom": "The book store's product page is down for everyone.",
+  "steps": [
+    {
+      "patch": "deployment/productpage-v1",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "productpage",
+                  "readinessProbe": {
+                    "httpGet": {
+                      "path": "/health",
+                      "port": 8080
+                    },
+                    "periodSeconds": 5
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "productpage"
+    }
+  ],
+  "shows": [
+    {
+      "page": "productpage:9080/productpage",
+      "has": "no endpoints available"
+    }
+  ],
+  "cause": "The productpage readiness probe calls port 8080, but the app listens on 9080, so the pod is never Ready.",
+  "proof": [
+    "Readiness probe failed",
+    "8080"
+  ],
+  "fix": "Point the readiness probe at port 9080."
+}
