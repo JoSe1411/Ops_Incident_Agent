@@ -161,7 +161,9 @@ def reset_shop(cfg: AppConfig) -> Admin:
     admin, shop = _shop_admin(cfg), shop_namespace(cfg)
     admin("delete", "namespace", shop, "--ignore-not-found", "--wait=true")
     admin("create", "namespace", shop)
-    admin("-n", shop, "apply", "-f", str(cfg.root_dir / _app(cfg)[1]["manifest"]))
+    # A ConfigMap over 256 KB cannot carry kubectl's last-applied note, so such an app applies on the server.
+    server_side = ["--server-side", "--force-conflicts"] if _app(cfg)[1].get("server_side") else []
+    admin("-n", shop, "apply", *server_side, "-f", str(cfg.root_dir / _app(cfg)[1]["manifest"]))
     make_account(cfg, admin)
     admin("-n", shop, "wait", "--for=condition=Available", "deployment", "--all", "--timeout=840s")
     return admin

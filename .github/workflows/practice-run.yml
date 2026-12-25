@@ -126,7 +126,13 @@ jobs:
           install_only: true
 
       - name: Practice cluster, demo shop and read-only account
-        run: uv run ops-agent k8s-setup
+        run: |
+          set +e
+          uv run ops-agent k8s-setup 2>&1 | tee setup.log
+          status=${PIPESTATUS[0]}
+          # The end of the output as a note on the run, readable without opening the log.
+          [ "$status" = 0 ] || echo "::error title=Setup failed::$(tail -c 700 setup.log | tr '\n' ' ')"
+          exit "$status"
 
       - name: Run the cases
         run: |

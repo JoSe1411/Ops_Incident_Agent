@@ -600,3 +600,21 @@ def test_cleanup_frees_the_shop_first_and_never_waits_long(capsys) -> None:
     calls.clear()
     kube_setup.clean_up(admin, {"id": "crash-01"}, "boutique")
     assert calls == []
+
+
+def test_a_big_manifest_is_applied_on_the_server(cfg, monkeypatch) -> None:
+    calls = []
+
+    class Fake:
+        def __call__(self, *args, **_):
+            calls.append(args)
+            return ""
+
+    monkeypatch.setattr(kube_setup, "_shop_admin", lambda c: Fake())
+    monkeypatch.setattr(kube_setup, "make_account", lambda *a: None)
+    for app, extra in (("astronomy", ["--server-side", "--force-conflicts"]), ("bookinfo", [])):
+        monkeypatch.setenv("KUBE_APP", app)
+        calls.clear()
+        kube_setup.reset_shop(cfg)
+        applied = next(c for c in calls if "apply" in c)
+        assert list(applied[3:-2]) == extra, applied

@@ -157,6 +157,7 @@ scenarios = "scenarios/k8s-bookinfo"
 namespaces = ["otel-demo", "default"]      # its manifest names otel-demo itself
 manifest = "scenarios/k8s-otel/opentelemetry-demo.yaml"
 scenarios = "scenarios/k8s-otel"
+server_side = true                         # its Grafana dashboards ConfigMap is over 256 KB
 
 [watch]
 interval_s = 15

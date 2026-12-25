@@ -14,6 +14,7 @@ The manifest names its namespace, so the app always runs in `otel-demo`. Custome
     KUBE_APP=astronomy uv run ops-agent k8s-run --baseline                # all 12, with the agent
 
 It needs about 6 GB of memory for the cluster, and OpenSearch wants `vm.max_map_count=262144` on the host.
+Its Grafana dashboards ConfigMap is over 256 KB, so it is applied with `--server-side` (`server_side` in config.toml).
 On GitHub: Actions > Practice run > Run workflow, app `astronomy`. Results go to `data/eval/k8s/<time>-astronomy/`.
 
 ## Fields
