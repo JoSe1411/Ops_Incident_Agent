@@ -38,8 +38,9 @@ def main(argv: list[str]) -> int:
         ok, why = verdict(r)
         failed += not ok
         rows.append(f"| {r['id']} | {'ok' if ok else 'FAILED'}: {why.replace('|', '/')} |")
-        line = f"{r['id']}: {why}".replace("%", "%25").replace("\n", " ")
-        print(f"::{'notice' if ok else 'error'} title=Scenario check::{line}")
+        if not ok:  # GitHub keeps only 10 notes of each kind per step, so only failures get their own
+            print(f"::error title=Scenario check::{r['id']}: {why}".replace("%", "%25").replace("\n", " "))
+    print(f"::notice title=Scenario check::{len(results) - failed} of {len(results)} scenarios ok")
     text = "\n".join([f"# Scenario check, {Path(argv[0]).name}", "",
                       f"{len(results) - failed} of {len(results)} scenarios ok.", "", *rows, ""])
     print(text)
