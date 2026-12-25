@@ -706,6 +706,7 @@ Each comes from a mistake seen in the 37 cases of `20261222-005919` and `2026122
 - **Three prompt rules:** look in the other allowed namespaces before calling a referenced object missing (`storage-01`, `storage-03`); a fix puts back what the change was for instead of removing the failing part (`storage-01`, `storage-02`, `storage-03`); propose no patch for fields that cannot change after creation, and say the object must be recreated (`place-07`).
 - Not changed: the step budget (15), and wrong causes that would need scenario knowledge (`place-02`, `place-08`, `health-04`).
 - To measure: run the cases above again, with the same model, before and after, and grade both.
+- **Result (run `20261224-111249`, graded by a person on Dec 25):** right cause in 9 of 12, with a working fix in 4. Helped: the citation help and correction tries (`place-03`, `place-06`, `storage-04` went from not sure to right; `place-05` kept its cause), the "reads now" text (`crash-02`, `healthy-03` kept their fixes), the quote rule (`image-02`'s fix was accepted, though it guesses the tag) and the restore rule (`storage-02`). Did not help: the namespace rule (`storage-01`, `storage-03` still wrong) and the rule on fields that cannot change (`place-06`, `place-07`, `storage-04` still propose refused patches). Next candidates: enforce both in code instead of the prompt.
 
 ### 19.14 Decide later, from results
 
