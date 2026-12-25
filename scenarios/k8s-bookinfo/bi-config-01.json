@@ -1,0 +1,63 @@
+{
+  "id": "bi-config-01",
+  "group": "bookinfo",
+  "kind": "plain",
+  "based_on": [
+    "k48",
+    "k45"
+  ],
+  "symptom": "The book store's product page is down for everyone after a settings change.",
+  "steps": [
+    {
+      "patch": "deployment/productpage-v1",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "volumes": [
+                {
+                  "name": "settings",
+                  "configMap": {
+                    "name": "productpage-settings"
+                  }
+                }
+              ],
+              "containers": [
+                {
+                  "name": "productpage",
+                  "volumeMounts": [
+                    {
+                      "name": "settings",
+                      "mountPath": "/etc/productpage"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "productpage"
+    }
+  ],
+  "shows": [
+    {
+      "page": "productpage:9080/productpage",
+      "has": "no endpoints available"
+    },
+    {
+      "kubectl": [
+        "get",
+        "pods"
+      ],
+      "has": "ContainerCreating"
+    }
+  ],
+  "cause": "The productpage pod mounts the ConfigMap productpage-settings, which does not exist, so it never starts.",
+  "proof": [
+    "configmap \"productpage-settings\" not found"
+  ],
+  "fix": "Create the ConfigMap productpage-settings, or remove the settings volume from productpage-v1."
+}

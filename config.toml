@@ -137,9 +137,21 @@ kubeconfig = ".kube/ops-agent.kubeconfig"  # holds only the read-only account; m
 context = "ops-agent"
 namespace = "boutique"                     # where to look unless --namespace says otherwise
 namespaces = ["boutique", "default"]       # everything the agent may read
+app = "boutique"                           # practice app on kind (KUBE_APP wins); "" for a real cluster
 max_steps = 15                             # AGENT_MAX_STEPS in .env or --max-steps wins
 max_tokens = 200000
 check_wait_s = 90                          # how long 'applied' waits for the fix to work
+
+# Practice apps for k8s-setup and k8s-run. A practice app's namespaces replace the two lines above.
+[kubernetes.apps.boutique]                 # Google's Online Boutique, the app the agent was built on
+namespaces = ["boutique", "default"]
+manifest = "scenarios/k8s/online-boutique.yaml"
+scenarios = "scenarios/k8s"
+
+[kubernetes.apps.bookinfo]                 # Istio's Bookinfo: the unseen second app (K4), run once
+namespaces = ["bookinfo", "default"]
+manifest = "scenarios/k8s-bookinfo/bookinfo.yaml"
+scenarios = "scenarios/k8s-bookinfo"
 
 [watch]
 interval_s = 15

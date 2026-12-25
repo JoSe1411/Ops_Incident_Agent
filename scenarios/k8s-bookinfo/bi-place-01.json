@@ -1,0 +1,54 @@
+{
+  "id": "bi-place-01",
+  "group": "bookinfo",
+  "kind": "plain",
+  "based_on": [
+    "k43",
+    "k59"
+  ],
+  "symptom": "Product details vanished from the book page, for every book.",
+  "steps": [
+    {
+      "patch": "deployment/details-v1",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "details",
+                  "resources": {
+                    "requests": {
+                      "cpu": "50"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "details"
+    }
+  ],
+  "shows": [
+    {
+      "page": "productpage:9080/productpage",
+      "has": "Sorry, product details are currently unavailable"
+    },
+    {
+      "kubectl": [
+        "get",
+        "pods"
+      ],
+      "has": "Pending"
+    }
+  ],
+  "cause": "details-v1 asks for 50 CPUs; no node has that much, so the pod stays Pending.",
+  "proof": [
+    "Insufficient cpu"
+  ],
+  "fix": "Lower the CPU request on details-v1 (for example 100m)."
+}
