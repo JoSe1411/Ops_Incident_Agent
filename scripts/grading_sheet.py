@@ -40,6 +40,8 @@ def sheet(run: Path) -> str:
         lines += [f"## {r['id']}", "",
                   f"- Problem: {r.get('symptom')}",
                   f"- Real cause: {r.get('cause')}"]
+        if r.get("fault_shows") is False:
+            lines.append("- Warning: the check that this fault shows did not pass in this run")
         if r.get("error"):
             lines.append(f"- Not finished: {r['error']}")
         else:

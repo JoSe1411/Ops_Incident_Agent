@@ -1,0 +1,67 @@
+{
+  "id": "bi-env-01",
+  "group": "bookinfo",
+  "kind": "misleading",
+  "based_on": [
+    "k56"
+  ],
+  "symptom": "Reviews still load, but every review that should have stars now says ratings are unavailable.",
+  "steps": [
+    {
+      "patch": "deployment/reviews-v2",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "reviews",
+                  "env": [
+                    {
+                      "name": "SERVICES_DOMAIN",
+                      "value": "svc.cluster.local"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "patch": "deployment/reviews-v3",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "reviews",
+                  "env": [
+                    {
+                      "name": "SERVICES_DOMAIN",
+                      "value": "svc.cluster.local"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "shows": [
+    {
+      "page": "productpage:9080/productpage",
+      "has": "Ratings service is currently unavailable"
+    }
+  ],
+  "cause": "SERVICES_DOMAIN=svc.cluster.local makes reviews call ratings.svc.cluster.local, a name that does not exist (the namespace part is missing).",
+  "proof": [
+    "SERVICES_DOMAIN",
+    "svc.cluster.local"
+  ],
+  "fix": "Remove SERVICES_DOMAIN from reviews-v2 and reviews-v3, or set it to bookinfo.svc.cluster.local."
+}

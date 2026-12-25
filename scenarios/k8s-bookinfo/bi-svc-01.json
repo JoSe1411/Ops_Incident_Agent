@@ -1,0 +1,32 @@
+{
+  "id": "bi-svc-01",
+  "group": "bookinfo",
+  "kind": "misleading",
+  "based_on": [
+    "k06"
+  ],
+  "symptom": "The book page says product reviews are unavailable. All pods are Running.",
+  "steps": [
+    {
+      "patch": "service/reviews",
+      "body": {
+        "spec": {
+          "selector": {
+            "version": "v4"
+          }
+        }
+      }
+    }
+  ],
+  "shows": [
+    {
+      "page": "productpage:9080/productpage",
+      "has": "Sorry, product reviews are currently unavailable"
+    }
+  ],
+  "cause": "The reviews Service now also selects version=v4, and no pod has that label, so it has no endpoints.",
+  "proof": [
+    "version: v4"
+  ],
+  "fix": "Remove version from the reviews Service selector, so it selects app=reviews again."
+}

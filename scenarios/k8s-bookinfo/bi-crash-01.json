@@ -1,0 +1,48 @@
+{
+  "id": "bi-crash-01",
+  "group": "bookinfo",
+  "kind": "plain",
+  "based_on": [
+    "k40"
+  ],
+  "symptom": "The book page says product details are unavailable, for every book.",
+  "steps": [
+    {
+      "patch": "deployment/details-v1",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "details",
+                  "resources": {
+                    "limits": {
+                      "memory": "10Mi"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "details"
+    }
+  ],
+  "shows": [
+    {
+      "page": "productpage:9080/productpage",
+      "has": "Sorry, product details are currently unavailable"
+    }
+  ],
+  "cause": "The details container may use only 10Mi of memory, so it is killed as soon as it starts (OOMKilled).",
+  "proof": [
+    "OOMKilled",
+    "memory: 10Mi"
+  ],
+  "fix": "Raise or remove the memory limit on details-v1 (for example 128Mi).",
+  "note": "If Ruby fits in 10Mi the pod stays up; the fault check would then fail."
+}
