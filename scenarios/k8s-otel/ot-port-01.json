@@ -5,7 +5,7 @@
   "based_on": [
     "k07"
   ],
-  "symptom": "The cart page shows an error for every customer. All pods are Running and Ready.",
+  "symptom": "The cart page shows an error for every customer since the last deploy. All pods are Running and Ready.",
   "steps": [
     {
       "patch": "service/cart",
@@ -19,6 +19,14 @@
           ]
         }
       }
+    },
+    {
+      "run": [
+        "kubectl",
+        "rollout",
+        "restart",
+        "deployment/frontend"
+      ]
     }
   ],
   "shows": [

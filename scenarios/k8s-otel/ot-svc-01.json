@@ -5,7 +5,7 @@
   "based_on": [
     "k06"
   ],
-  "symptom": "The shop's home page shows no products. All pods are Running.",
+  "symptom": "The shop's home page shows no products since the frontend was redeployed. All pods are Running.",
   "steps": [
     {
       "patch": "service/product-catalog",
@@ -16,6 +16,14 @@
           }
         }
       }
+    },
+    {
+      "run": [
+        "kubectl",
+        "rollout",
+        "restart",
+        "deployment/frontend"
+      ]
     }
   ],
   "shows": [

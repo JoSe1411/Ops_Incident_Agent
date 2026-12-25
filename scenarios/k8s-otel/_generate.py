@@ -19,6 +19,9 @@ def APPLY(obj): return {"apply": obj}
 def OUTAGE(app): return {"outage": f"{NAME}={app}"}  # remove the old copy so the fault reaches customers
 def PAGE(path, lacks): return {"page": f"frontend-proxy:8080/{path}", "lacks": lacks}  # what the shop answers
 def KUBECTL(*argv, **want): return {"kubectl": list(argv), **want}
+# gRPC keeps its connections open, so a Service change reaches the frontend only once it reconnects,
+# as it does when it is next deployed.
+REDEPLOY_FRONTEND = {"run": ["kubectl", "rollout", "restart", "deployment/frontend"]}
 PRODUCT = "OLJCESPC7Z"  # the first product in the catalogue
 NO_PRODUCTS = PAGE("api/products?currencyCode=USD", PRODUCT)
 NO_CART = PAGE("api/cart?sessionId=scenario-check&currencyCode=USD", '"items"')
@@ -35,12 +38,13 @@ def add(id, kind, based_on, symptom, brk, shows, cause, proof, fix, note=None):
     S.append(d)
 
 add("ot-crash-01", "plain", [],
-    "Customers can no longer switch currency, and the currency menu on the shop is empty.",
-    [P("deployment/currency", tpl("currency", resources={"limits": {"memory": "4Mi"}})), OUTAGE("currency")],
-    [NO_CURRENCIES],
-    "The currency container may use only 4Mi of memory, so it is killed as soon as it starts (OOMKilled).",
-    ["OOMKilled", "memory: 4Mi"],
-    "Put the memory limit on currency back to what it needs (it was 20Mi).")
+    "The whole shop shows an error for everyone; no page loads.",
+    [P("deployment/frontend", tpl("frontend", resources={"limits": {"memory": "30Mi"}})), OUTAGE("frontend")],
+    [NO_PRODUCTS],
+    "The frontend container may use only 30Mi of memory, so it is killed as soon as it starts (OOMKilled).",
+    ["OOMKilled", "memory: 30Mi"],
+    "Put the memory limit on frontend back to what it needs (it was 250Mi).",
+    note="currency fits in 4Mi, so the first version of this case broke nothing.")
 
 add("ot-image-01", "plain", ["k11", "k30"],
     "The 'You may also like' products are missing from every product page.",
@@ -52,8 +56,8 @@ add("ot-image-01", "plain", ["k11", "k30"],
     "Set the recommendation image back to ghcr.io/open-telemetry/demo:2.0.2-recommendation.")
 
 add("ot-svc-01", "misleading", ["k06"],
-    "The shop's home page shows no products. All pods are Running.",
-    [P("service/product-catalog", {"spec": {"selector": {NAME: "productcatalog"}}})],
+    "The shop's home page shows no products since the frontend was redeployed. All pods are Running.",
+    [P("service/product-catalog", {"spec": {"selector": {NAME: "productcatalog"}}}), REDEPLOY_FRONTEND],
     [NO_PRODUCTS],
     "The product-catalog Service selects opentelemetry.io/name=productcatalog, but the pods are labelled "
     "product-catalog, so the Service has no endpoints.",
@@ -61,8 +65,8 @@ add("ot-svc-01", "misleading", ["k06"],
     "Set the product-catalog Service selector back to opentelemetry.io/name=product-catalog.")
 
 add("ot-port-01", "misleading", ["k07"],
-    "The cart page shows an error for every customer. All pods are Running and Ready.",
-    [P("service/cart", {"spec": {"ports": [{"port": 8080, "targetPort": 8081}]}})],
+    "The cart page shows an error for every customer since the last deploy. All pods are Running and Ready.",
+    [P("service/cart", {"spec": {"ports": [{"port": 8080, "targetPort": 8081}]}}), REDEPLOY_FRONTEND],
     [NO_CART],
     "The cart Service sends traffic to port 8081, but the cart container listens on 8080.",
     ["targetPort: 8081", "8080"],

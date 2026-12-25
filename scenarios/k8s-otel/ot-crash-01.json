@@ -3,20 +3,20 @@
   "group": "astronomy",
   "kind": "plain",
   "based_on": [],
-  "symptom": "Customers can no longer switch currency, and the currency menu on the shop is empty.",
+  "symptom": "The whole shop shows an error for everyone; no page loads.",
   "steps": [
     {
-      "patch": "deployment/currency",
+      "patch": "deployment/frontend",
       "body": {
         "spec": {
           "template": {
             "spec": {
               "containers": [
                 {
-                  "name": "currency",
+                  "name": "frontend",
                   "resources": {
                     "limits": {
-                      "memory": "4Mi"
+                      "memory": "30Mi"
                     }
                   }
                 }
@@ -27,19 +27,20 @@
       }
     },
     {
-      "outage": "opentelemetry.io/name=currency"
+      "outage": "opentelemetry.io/name=frontend"
     }
   ],
   "shows": [
     {
-      "page": "frontend-proxy:8080/api/currency",
-      "lacks": "EUR"
+      "page": "frontend-proxy:8080/api/products?currencyCode=USD",
+      "lacks": "OLJCESPC7Z"
     }
   ],
-  "cause": "The currency container may use only 4Mi of memory, so it is killed as soon as it starts (OOMKilled).",
+  "cause": "The frontend container may use only 30Mi of memory, so it is killed as soon as it starts (OOMKilled).",
   "proof": [
     "OOMKilled",
-    "memory: 4Mi"
+    "memory: 30Mi"
   ],
-  "fix": "Put the memory limit on currency back to what it needs (it was 20Mi)."
+  "fix": "Put the memory limit on frontend back to what it needs (it was 250Mi).",
+  "note": "currency fits in 4Mi, so the first version of this case broke nothing."
 }
