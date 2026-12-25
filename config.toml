@@ -153,6 +153,11 @@ namespaces = ["bookinfo", "default"]
 manifest = "scenarios/k8s-bookinfo/bookinfo.yaml"
 scenarios = "scenarios/k8s-bookinfo"
 
+[kubernetes.apps.astronomy]                # OpenTelemetry's Astronomy Shop: the big third app (K4), 23 Deployments
+namespaces = ["otel-demo", "default"]      # its manifest names otel-demo itself
+manifest = "scenarios/k8s-otel/opentelemetry-demo.yaml"
+scenarios = "scenarios/k8s-otel"
+
 [watch]
 interval_s = 15
 fail_for_s = 120  # a failure must last this long before it opens a case

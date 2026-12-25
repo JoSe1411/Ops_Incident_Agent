@@ -1,0 +1,41 @@
+{
+  "id": "ot-quota-01",
+  "group": "astronomy",
+  "kind": "silent",
+  "based_on": [],
+  "symptom": "Checkout can no longer work out shipping costs, for any order.",
+  "steps": [
+    {
+      "apply": {
+        "apiVersion": "v1",
+        "kind": "ResourceQuota",
+        "metadata": {
+          "name": "pod-count"
+        },
+        "spec": {
+          "hard": {
+            "pods": "10"
+          }
+        }
+      }
+    },
+    {
+      "outage": "opentelemetry.io/name=shipping"
+    }
+  ],
+  "shows": [
+    {
+      "kubectl": [
+        "get",
+        "events"
+      ],
+      "has": "exceeded quota"
+    }
+  ],
+  "cause": "A ResourceQuota allows 10 pods in the namespace, which already has more, so the new shipping pod is refused.",
+  "proof": [
+    "exceeded quota",
+    "pod-count"
+  ],
+  "fix": "Raise or remove the ResourceQuota pod-count."
+}

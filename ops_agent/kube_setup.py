@@ -196,7 +196,8 @@ def _do(admin: Admin, step: dict[str, Any], shop: str, timeout: float = 900) -> 
     elif "apply" in step:
         admin("-n", shop, "apply", "-f", "-", stdin=json.dumps(step["apply"]))
     elif "outage" in step:
-        admin("-n", shop, "delete", "replicaset", "-l", f"app={step['outage']}")
+        label = step["outage"] if "=" in step["outage"] else f"app={step['outage']}"  # an app name, or a label
+        admin("-n", shop, "delete", "replicaset", "-l", label)
     elif step["run"][0] == "kubectl":
         namespace = [] if "-n" in step["run"] else ["-n", shop]
         admin(*namespace, *step["run"][1:], timeout=timeout)

@@ -1,0 +1,51 @@
+{
+  "id": "ot-image-01",
+  "group": "astronomy",
+  "kind": "plain",
+  "based_on": [
+    "k11",
+    "k30"
+  ],
+  "symptom": "The 'You may also like' products are missing from every product page.",
+  "steps": [
+    {
+      "patch": "deployment/recommendation",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "recommendation",
+                  "image": "ghcr.io/open-telemetry/demo:2.0.2-recommendations"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "opentelemetry.io/name=recommendation"
+    }
+  ],
+  "shows": [
+    {
+      "page": "frontend-proxy:8080/api/recommendations?productIds=OLJCESPC7Z&sessionId=scenario-check&currencyCode=USD",
+      "lacks": "picture"
+    },
+    {
+      "kubectl": [
+        "get",
+        "pods"
+      ],
+      "has": "ImagePull"
+    }
+  ],
+  "cause": "The recommendation image tag 2.0.2-recommendations does not exist (the real one is 2.0.2-recommendation).",
+  "proof": [
+    "2.0.2-recommendations",
+    "ImagePull"
+  ],
+  "fix": "Set the recommendation image back to ghcr.io/open-telemetry/demo:2.0.2-recommendation."
+}

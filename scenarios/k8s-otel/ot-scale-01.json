@@ -1,0 +1,29 @@
+{
+  "id": "ot-scale-01",
+  "group": "astronomy",
+  "kind": "silent",
+  "based_on": [],
+  "symptom": "Adding anything to the cart fails for everyone.",
+  "steps": [
+    {
+      "patch": "deployment/valkey-cart",
+      "body": {
+        "spec": {
+          "replicas": 0
+        }
+      }
+    }
+  ],
+  "shows": [
+    {
+      "page": "frontend-proxy:8080/api/cart?sessionId=scenario-check&currencyCode=USD",
+      "lacks": "\"items\""
+    }
+  ],
+  "cause": "valkey-cart, the store that holds the carts, was scaled to 0 replicas, so cart cannot reach it.",
+  "proof": [
+    "valkey-cart",
+    "0/0"
+  ],
+  "fix": "Scale valkey-cart back to 1 replica."
+}

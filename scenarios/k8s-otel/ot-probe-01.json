@@ -1,0 +1,54 @@
+{
+  "id": "ot-probe-01",
+  "group": "astronomy",
+  "kind": "plain",
+  "based_on": [
+    "k85",
+    "k76"
+  ],
+  "symptom": "Product pictures are broken everywhere on the shop.",
+  "steps": [
+    {
+      "patch": "deployment/image-provider",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "image-provider",
+                  "readinessProbe": {
+                    "httpGet": {
+                      "path": "/",
+                      "port": 8082
+                    },
+                    "periodSeconds": 5
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "opentelemetry.io/name=image-provider"
+    }
+  ],
+  "shows": [
+    {
+      "kubectl": [
+        "get",
+        "endpoints",
+        "image-provider"
+      ],
+      "lacks": ":8081"
+    }
+  ],
+  "cause": "The image-provider readiness probe calls port 8082, but nginx listens on 8081, so the pod is never Ready.",
+  "proof": [
+    "Readiness probe failed",
+    "8082"
+  ],
+  "fix": "Point the readiness probe at port 8081."
+}

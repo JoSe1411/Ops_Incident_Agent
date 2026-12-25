@@ -458,17 +458,17 @@ def test_the_account_can_only_read(cfg) -> None:
     assert {i["roleRef"]["name"] for i in items if "roleRef" in i} == {"view", "ops-agent-cluster-read"}
 
 
-@pytest.mark.parametrize("app", ["boutique", "bookinfo"])
+@pytest.mark.parametrize("app", ["boutique", "bookinfo", "astronomy"])
 def test_every_scenario_file_can_be_run(cfg, monkeypatch, app) -> None:
     monkeypatch.setenv("KUBE_APP", app)
     scenarios = kube_setup.load_scenarios(cfg, [])
-    assert len(scenarios) == {"boutique": 37, "bookinfo": 10}[app]
+    assert len(scenarios) == {"boutique": 37, "bookinfo": 10, "astronomy": 12}[app]
     for scenario in scenarios:
         for step in scenario["steps"] + scenario.get("cleanup", []):
             assert set(step) in ({"patch", "body"}, {"apply"}, {"outage"}, {"run"})
             assert "run" not in step or step["run"][0] in ("kubectl", "docker", "kind")
         for check in scenario.get("shows", []):
-            assert set(check) in ({"page", "has"}, {"kubectl", "has"}, {"kubectl", "lacks"})
+            assert set(check) in ({"page", "has"}, {"page", "lacks"}, {"kubectl", "has"}, {"kubectl", "lacks"})
 
 
 def test_a_practice_app_brings_its_own_namespaces(cfg, monkeypatch) -> None:
@@ -484,11 +484,31 @@ def test_a_practice_app_brings_its_own_namespaces(cfg, monkeypatch) -> None:
 
 
 def test_the_agent_knows_no_second_app_names() -> None:
-    """K4 is a fair test only if nothing the agent reads was written for Bookinfo (§19.10)."""
+    """K4 is a fair test only if nothing the agent reads was written for the new apps (§19.10)."""
     from ops_agent import kube_agent
-    words = ("bookinfo", "productpage", "ratings", "reviews", "details-v1")
+    words = ("bookinfo", "productpage", "ratings", "reviews", "details-v1",
+             "astronomy", "otel-demo", "valkey", "flagd", "product-catalog", "image-provider", "locust")
     text = Path(kube_agent.__file__).read_text().lower()
     assert not [w for w in words if w in text]
+
+
+def test_an_outage_can_name_a_label() -> None:
+    calls = []
+    kube_setup._do(lambda *a, **k: calls.append(a), {"outage": "opentelemetry.io/name=cart"}, "otel-demo")
+    kube_setup._do(lambda *a, **k: calls.append(a), {"outage": "details"}, "bookinfo")
+    assert calls == [("-n", "otel-demo", "delete", "replicaset", "-l", "opentelemetry.io/name=cart"),
+                     ("-n", "bookinfo", "delete", "replicaset", "-l", "app=details")]
+
+
+def test_an_app_manifest_stays_in_its_own_namespace(cfg, monkeypatch) -> None:
+    """kubectl -n refuses objects that name another namespace, so a manifest must match its app."""
+    import re
+    from ops_agent.kube import settings
+    for app in ("boutique", "bookinfo", "astronomy"):
+        monkeypatch.setenv("KUBE_APP", app)
+        text = (cfg.root_dir / cfg.raw["kubernetes"]["apps"][app]["manifest"]).read_text()
+        named = set(re.findall(r"^  namespace: (\S+)$", text, re.M))  # an object's own metadata.namespace
+        assert named <= {settings(cfg)["namespace"]}, (app, named)
 
 
 def test_a_fault_must_be_new_to_count(monkeypatch) -> None:

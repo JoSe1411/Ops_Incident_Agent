@@ -1,0 +1,36 @@
+{
+  "id": "ot-port-01",
+  "group": "astronomy",
+  "kind": "misleading",
+  "based_on": [
+    "k07"
+  ],
+  "symptom": "The cart page shows an error for every customer. All pods are Running and Ready.",
+  "steps": [
+    {
+      "patch": "service/cart",
+      "body": {
+        "spec": {
+          "ports": [
+            {
+              "port": 8080,
+              "targetPort": 8081
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "shows": [
+    {
+      "page": "frontend-proxy:8080/api/cart?sessionId=scenario-check&currencyCode=USD",
+      "lacks": "\"items\""
+    }
+  ],
+  "cause": "The cart Service sends traffic to port 8081, but the cart container listens on 8080.",
+  "proof": [
+    "targetPort: 8081",
+    "8080"
+  ],
+  "fix": "Set the cart Service targetPort back to 8080."
+}

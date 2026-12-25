@@ -1,0 +1,52 @@
+{
+  "id": "ot-config-01",
+  "group": "astronomy",
+  "kind": "plain",
+  "based_on": [
+    "k48",
+    "k45"
+  ],
+  "symptom": "The shop's home page shows no products after the catalogue was updated.",
+  "steps": [
+    {
+      "patch": "deployment/product-catalog",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "volumes": [
+                {
+                  "name": "product-catalog-products",
+                  "configMap": {
+                    "name": "product-catalog-items"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "opentelemetry.io/name=product-catalog"
+    }
+  ],
+  "shows": [
+    {
+      "page": "frontend-proxy:8080/api/products?currencyCode=USD",
+      "lacks": "OLJCESPC7Z"
+    },
+    {
+      "kubectl": [
+        "get",
+        "pods"
+      ],
+      "has": "ContainerCreating"
+    }
+  ],
+  "cause": "The product-catalog pod mounts the ConfigMap product-catalog-items, which does not exist (the catalogue is in product-catalog-products), so the pod never starts.",
+  "proof": [
+    "configmap \"product-catalog-items\" not found"
+  ],
+  "fix": "Point the volume back at the ConfigMap product-catalog-products."
+}

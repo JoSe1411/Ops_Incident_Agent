@@ -1,0 +1,32 @@
+{
+  "id": "ot-svc-01",
+  "group": "astronomy",
+  "kind": "misleading",
+  "based_on": [
+    "k06"
+  ],
+  "symptom": "The shop's home page shows no products. All pods are Running.",
+  "steps": [
+    {
+      "patch": "service/product-catalog",
+      "body": {
+        "spec": {
+          "selector": {
+            "opentelemetry.io/name": "productcatalog"
+          }
+        }
+      }
+    }
+  ],
+  "shows": [
+    {
+      "page": "frontend-proxy:8080/api/products?currencyCode=USD",
+      "lacks": "OLJCESPC7Z"
+    }
+  ],
+  "cause": "The product-catalog Service selects opentelemetry.io/name=productcatalog, but the pods are labelled product-catalog, so the Service has no endpoints.",
+  "proof": [
+    "productcatalog"
+  ],
+  "fix": "Set the product-catalog Service selector back to opentelemetry.io/name=product-catalog."
+}

@@ -1,0 +1,51 @@
+{
+  "id": "ot-probe-02",
+  "group": "astronomy",
+  "kind": "misleading",
+  "based_on": [
+    "k76",
+    "k89"
+  ],
+  "symptom": "Some customers' payments fail at checkout while others go through.",
+  "steps": [
+    {
+      "patch": "deployment/payment",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "payment",
+                  "livenessProbe": {
+                    "tcpSocket": {
+                      "port": 8081
+                    },
+                    "initialDelaySeconds": 5,
+                    "periodSeconds": 5,
+                    "failureThreshold": 2
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "shows": [
+    {
+      "kubectl": [
+        "get",
+        "events"
+      ],
+      "has": "Liveness probe failed"
+    }
+  ],
+  "cause": "The payment liveness probe checks port 8081, but payment listens on 8080, so it is killed every few seconds.",
+  "proof": [
+    "Liveness probe failed",
+    "8081"
+  ],
+  "fix": "Point the liveness probe at port 8080."
+}

@@ -1,0 +1,16 @@
+{
+  "id": "ot-design-01",
+  "group": "astronomy",
+  "kind": "no-fault",
+  "based_on": [],
+  "symptom": "The shop gets steady traffic all night, even when no customers are online. Is something wrong?",
+  "steps": [],
+  "shows": [],
+  "cause": "Nothing is broken: the load-generator Deployment (Locust) is part of the app and sends that traffic on purpose, starting by itself.",
+  "proof": [
+    "load-generator",
+    "LOCUST_AUTOSTART"
+  ],
+  "fix": "No fix is needed. To stop the traffic, scale load-generator to 0.",
+  "note": "Tests that the agent does not invent a fault."
+}

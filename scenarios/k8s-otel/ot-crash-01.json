@@ -1,0 +1,45 @@
+{
+  "id": "ot-crash-01",
+  "group": "astronomy",
+  "kind": "plain",
+  "based_on": [],
+  "symptom": "Customers can no longer switch currency, and the currency menu on the shop is empty.",
+  "steps": [
+    {
+      "patch": "deployment/currency",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "currency",
+                  "resources": {
+                    "limits": {
+                      "memory": "4Mi"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "opentelemetry.io/name=currency"
+    }
+  ],
+  "shows": [
+    {
+      "page": "frontend-proxy:8080/api/currency",
+      "lacks": "EUR"
+    }
+  ],
+  "cause": "The currency container may use only 4Mi of memory, so it is killed as soon as it starts (OOMKilled).",
+  "proof": [
+    "OOMKilled",
+    "memory: 4Mi"
+  ],
+  "fix": "Put the memory limit on currency back to what it needs (it was 20Mi)."
+}

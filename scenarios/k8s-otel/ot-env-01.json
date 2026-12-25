@@ -1,0 +1,45 @@
+{
+  "id": "ot-env-01",
+  "group": "astronomy",
+  "kind": "misleading",
+  "based_on": [
+    "k56"
+  ],
+  "symptom": "Prices can't be shown in other currencies any more, and the currency menu is empty. All pods are Running.",
+  "steps": [
+    {
+      "patch": "deployment/frontend",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "frontend",
+                  "env": [
+                    {
+                      "name": "CURRENCY_ADDR",
+                      "value": "currency.otel-demo.svc.cluster:8080"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "shows": [
+    {
+      "page": "frontend-proxy:8080/api/currency",
+      "lacks": "EUR"
+    }
+  ],
+  "cause": "The frontend's CURRENCY_ADDR is currency.otel-demo.svc.cluster:8080, a name that does not exist (it lacks .local), so the frontend cannot reach the currency service, which is healthy.",
+  "proof": [
+    "CURRENCY_ADDR",
+    "currency.otel-demo.svc.cluster:8080"
+  ],
+  "fix": "Set CURRENCY_ADDR on the frontend back to currency:8080."
+}
