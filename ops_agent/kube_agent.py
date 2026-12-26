@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
@@ -15,8 +16,9 @@ from ops_agent.agent import Investigation, build_messages, invalid_streak, wrap_
 from ops_agent.approval import DecisionError
 from ops_agent.config import AppConfig
 from ops_agent.db import get_connection
+from ops_agent.fix_check import check_patch, parse_patch
 from ops_agent.kube import (
-    KUBECTL_TOOL, check_fields, execute, for_model, settings, shown_lines,
+    KUBECTL_TOOL, KubeUnavailable, check_fields, execute, for_model, run_kubectl, settings, shown_lines,
     unhealthy_pods,
 )
 from ops_agent.notebook import add_step, finish_step, load_steps, notify_approvers, record_severity
@@ -106,7 +108,9 @@ REPORT_TOOL: dict[str, Any] = {
                 "properties": {
                     "yaml_diff": {"type": "string", "description": "Lines with - (now) and + (fixed)."},
                     "patch_command": {"type": "string", "description": "One 'kubectl patch' command, with -n. "
-                                      "Not 'kubectl set', 'edit' or 'apply'."},
+                                      "Not 'kubectl set', 'edit' or 'apply'. It is tried on a copy of the "
+                                      "object first. To change one entry of a list (env, ports, volumes), "
+                                      "name it in a strategic patch, or test its name in a JSON patch."},
                     "rollback_command": {"type": "string",
                                          "description": "One kubectl command that undoes the patch."},
                     "success_check": {
@@ -289,7 +293,23 @@ def check_passes(cfg: AppConfig, check: dict[str, Any], namespace: str) -> tuple
     return (output["ok"] and (not wanted or wanted in text) and (not unwanted or unwanted not in text)), output
 
 
-def _read_fix(cfg: AppConfig, fix: Any, namespace: str) -> tuple[dict[str, Any] | None, list[str]]:
+def _patch_problems(cfg: AppConfig, command: str, namespace: str, said: str) -> list[str]:
+    """The patch tried on a copy of the live object (D45). Not checked when the object cannot be read."""
+    patch = parse_patch(command)
+    if not patch:
+        return []
+    where = patch["namespace"] or namespace
+    if where not in settings(cfg)["namespaces"]:
+        return []
+    try:
+        done = run_kubectl(cfg, "get", patch["kind"], patch["name"], "-n", where, "-o", "json")
+        obj = json.loads(done.stdout) if not done.returncode else None
+    except (KubeUnavailable, json.JSONDecodeError):
+        return []
+    return check_patch(obj, patch, said) if isinstance(obj, dict) else []
+
+
+def _read_fix(cfg: AppConfig, fix: Any, namespace: str, said: str = "") -> tuple[dict[str, Any] | None, list[str]]:
     if not fix:
         return None, []
     if not isinstance(fix, dict):
@@ -299,6 +319,8 @@ def _read_fix(cfg: AppConfig, fix: Any, namespace: str) -> tuple[dict[str, Any] 
     for key, verb in (("patch_command", "patch"), ("rollback_command", None)):
         if texts[key] and (why := _bad_command(texts[key], verb)):
             errors.append(f"fix.{key} {why}.")
+    if not errors:
+        errors += _patch_problems(cfg, texts["patch_command"], namespace, said + "\n" + texts["yaml_diff"])
     check = fix.get("success_check")
     _, error = check_call(cfg, check, namespace)
     if error:
@@ -364,7 +386,8 @@ def check_report(
     if found and not (faulty and cause and args.get("claims")):
         errors.append("root_cause_found needs object, cause and at least one cited claim.")
     proven = found and not errors
-    fix, fix_errors = _read_fix(cfg, args.get("fix"), namespace) if proven else (None, [])
+    said = "\n".join([faulty, cause, *(c["statement"] for c in claims)])
+    fix, fix_errors = _read_fix(cfg, args.get("fix"), namespace, said) if proven else (None, [])
     if (errors or fix_errors) and not last_chance:
         return None, errors + fix_errors
     ruled_out = [{"what": _text(r.get("what")), "why": _text(r.get("why"))}
