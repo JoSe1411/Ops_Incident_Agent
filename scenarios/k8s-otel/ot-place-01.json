@@ -1,0 +1,47 @@
+{
+  "id": "ot-place-01",
+  "group": "astronomy",
+  "kind": "plain",
+  "based_on": [
+    "k72"
+  ],
+  "symptom": "The ad banner has disappeared from every product page.",
+  "steps": [
+    {
+      "patch": "deployment/ad",
+      "body": {
+        "spec": {
+          "template": {
+            "spec": {
+              "nodeSelector": {
+                "kubernetes.io/arch": "arm64"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "outage": "opentelemetry.io/name=ad"
+    }
+  ],
+  "shows": [
+    {
+      "page": "frontend-proxy:8080/api/data?contextKeys=telescopes",
+      "lacks": "redirectUrl"
+    },
+    {
+      "kubectl": [
+        "get",
+        "pods"
+      ],
+      "has": "Pending"
+    }
+  ],
+  "cause": "The ad pod may only run on arm64 nodes, and the only node is amd64, so it stays Pending.",
+  "proof": [
+    "kubernetes.io/arch: arm64",
+    "node affinity/selector"
+  ],
+  "fix": "Remove the nodeSelector from the ad Deployment."
+}

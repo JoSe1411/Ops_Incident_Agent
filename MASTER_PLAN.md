@@ -566,7 +566,7 @@ Check these before writing code. They are the same kinds of mistake as in M1.
 
 Automatic fixes; web UI; Slack/email notifications; full role management or SSO; real OpenStack or DevStack; paid models; parent/child taxonomy; automatic taxonomy promotion; the "this is data, not instructions" wrapper on tool results (D18 #8, not chosen); log platforms such as Elasticsearch or Loki.
 
-## 19. Kubernetes live investigation (BUILT, BEING EVALUATED; D24–D43)
+## 19. Kubernetes live investigation (BUILT, BEING EVALUATED; D24–D44)
 
 Target: Online Boutique on a local kind cluster, namespace `boutique`, broken by the scenarios in `scenarios/k8s/`. When this section is complete it **replaces** §6 step 2 ("first error"), the log tools in §9.1 and the OpenStack parts of §10 and §13. Build it in the order of §19.12. Where this section and an earlier one disagree about a Kubernetes case, this section wins (for example, the optional webhook in §19.7 against §12.2 and §18).
 
@@ -672,6 +672,9 @@ Every fix has all four: a YAML diff, a `kubectl patch` command, a rollback comma
 
 - No app-specific knowledge in code or prompt: namespaces come from config; the prompt never names Online Boutique services or known faults.
 - Final test: a second open-source app the agent has never seen, with its own broken scenarios. Run once, with no changes to the agent, and report its score separately from the Online Boutique score.
+- **Third app (D44, 2026-12-25): OpenTelemetry's Astronomy Shop**, the big one, asked for after the Bookinfo score (Apache 2.0, `kubernetes/opentelemetry-demo.yaml` at tag 2.1.3, images 2.0.2). 23 Deployments in about a dozen languages, with Kafka, Valkey, feature flags (flagd), an Envoy proxy in front, and its own monitoring stack (collector, Jaeger, Prometheus, Grafana, OpenSearch), so the agent reads a much busier namespace. Its manifest names its namespace, so the app runs in `otel-demo`; its pods are labelled `opentelemetry.io/name`, so an `outage` step may name a label.
+  - 12 scenarios in `scenarios/k8s-otel/`: memory limit, missing image tag, Service selector, Service port, a store scaled to 0, a node selector no node has, a wrong service address, a missing ConfigMap, readiness and liveness probe ports, a pod quota, and one with no fault (the load generator's traffic is part of the app). Checks read the shop's own API through its proxy (`lacks` the product, cart, currency, ad or recommendation data it answers with when healthy) or kubectl output.
+  - Same rules as Bookinfo: no change to the agent, run once, scored on its own.
 - **Second app (D43, 2026-12-25): Istio's Bookinfo** (Apache 2.0, `samples/bookinfo` at tag 1.24.2, images 1.20.2). Chosen because it shares nothing with Online Boutique: four services in four languages (Python, Ruby, Java, Node), HTTP instead of gRPC, no probes, and three versions of one service behind one Service. Small enough for a GitHub runner, and it needs no Istio.
   - A practice app is a config entry, `[kubernetes.apps.<name>]`: its namespaces, manifest and scenario folder. `app` in config.toml, or `KUBE_APP`, picks it. Nothing in the agent changed: `kube_agent.py` and its prompt are as they were for the Online Boutique run, and a test checks that they name no Bookinfo service.
   - 10 scenarios in `scenarios/k8s-bookinfo/`, each a fault kind from the real cases, written fresh: memory limit, missing image tag, Service selector, Service port, readiness and liveness probe ports, a wrong service domain, a CPU request no node has, a missing ConfigMap, and one with no fault (the three reviews versions look different on purpose).
