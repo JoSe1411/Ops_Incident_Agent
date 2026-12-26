@@ -618,3 +618,56 @@ def test_a_big_manifest_is_applied_on_the_server(cfg, monkeypatch) -> None:
         kube_setup.reset_shop(cfg)
         applied = next(c for c in calls if "apply" in c)
         assert list(applied[3:-2]) == extra, applied
+
+
+# --- D45: a fix is tried on a copy of the live object before it is accepted ---
+
+LIVE = {"kind": "Deployment", "metadata": {"name": "cartservice"}, "spec": {"template": {"spec": {"containers": [
+    {"name": "server", "image": "cart:1", "env": [{"name": "PORT", "value": "7070"}, {"name": "REDIS_ADDR", "value": "redis:6379"}],
+     "ports": [{"containerPort": 7070}]}]}}}}
+
+
+@pytest.mark.parametrize("patch, said, error", [
+    # The first three apps: the right cause, but a JSON patch that hits the wrong list entry ...
+    ('--type=json -p \'[{"op":"replace","path":"/spec/template/spec/containers/0/env/0/value","value":"redis-cart:6379"}]\'',
+     "REDIS_ADDR points at redis", "is the env entry PORT, which your report does not mention"),
+    # ... or sets a field to the value it already has.
+    ('--type=json -p \'[{"op":"replace","path":"/spec/template/spec/containers/0/ports/0/containerPort","value":7070}]\'',
+     "port 7070", "changes nothing in deployment/cartservice"),
+    ('-p \'{"spec":{"template":{"spec":{"containers":[{"name":"server","image":"cart:1"}]}}}}\'', "image", "changes nothing"),
+    ('--type merge -p \'{"spec":{"template":{"spec":{"containers":[{"name":"server","image":"cart:1","env":[]}]}}}}\'',
+     "x", None),  # a merge patch replaces the whole list, so this one does change something
+    ('--type=json -p \'[{"op":"replace","path":"/spec/template/spec/containers/0/livenessProbe/tcpSocket/port","value":1}]\'',
+     "x", "would fail on deployment/cartservice as it is now: /spec/template/spec/containers/0/livenessProbe/tcpSocket/port"),
+    # Right entry, said in the report: accepted.
+    ('--type=json -p \'[{"op":"replace","path":"/spec/template/spec/containers/0/env/1/value","value":"redis-cart:6379"}]\'',
+     "REDIS_ADDR points at redis", None),
+    # A test op on the entry's name makes the position safe.
+    ('--type=json -p \'[{"op":"test","path":"/spec/template/spec/containers/0/env/0/name","value":"PORT"},'
+     '{"op":"replace","path":"/spec/template/spec/containers/0/env/0/value","value":"8080"}]\'', "x", None),
+    ('-p \'{"spec":{"template":{"spec":{"containers":[{"name":"server","env":[{"name":"REDIS_ADDR","value":"redis-cart:6379"}]}]}}}}\'',
+     "x", None),
+])
+def test_a_patch_is_tried_on_a_copy_of_the_live_object(patch, said, error) -> None:
+    from ops_agent.fix_check import check_patch, parse_patch
+    parsed = parse_patch(f"kubectl -n boutique patch deployment cartservice {patch}")
+    assert parsed and parsed["kind"] == "deployment" and parsed["name"] == "cartservice"
+    errors = " ".join(check_patch(LIVE, parsed, said))
+    assert (error in errors) if error else not errors, errors
+
+
+def test_a_refused_patch_says_what_it_would_change(cfg, cluster) -> None:
+    cluster.set("get deployment cartservice -n boutique -o json", json.dumps(LIVE))
+    fix = {**FIX, "patch_command": "kubectl -n boutique patch deployment cartservice --type=json -p "
+           "'[{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/env/0/value\",\"value\":\"x\"}]'"}
+    _, errors = check_report(cfg, _steps(["a"]), answer(3, 1, fix=fix)[1], "boutique")
+    text = " ".join(errors)
+    assert "is the env entry PORT" in text
+    assert 'It would change: spec.template.spec.containers[0].env[0].value: "7070" -> "x"' in text
+
+
+def test_a_patch_is_not_judged_when_the_object_cannot_be_read(cfg, cluster) -> None:
+    fix = {**FIX, "patch_command": "kubectl -n boutique patch deployment cartservice --type=json -p "
+           "'[{\"op\":\"replace\",\"path\":\"/spec/x\",\"value\":1}]'"}
+    _, errors = check_report(cfg, _steps(["a"]), answer(3, 1, fix=fix)[1], "boutique")
+    assert not any("patch_command" in e for e in errors)

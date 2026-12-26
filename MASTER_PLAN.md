@@ -566,7 +566,7 @@ Check these before writing code. They are the same kinds of mistake as in M1.
 
 Automatic fixes; web UI; Slack/email notifications; full role management or SSO; real OpenStack or DevStack; paid models; parent/child taxonomy; automatic taxonomy promotion; the "this is data, not instructions" wrapper on tool results (D18 #8, not chosen); log platforms such as Elasticsearch or Loki.
 
-## 19. Kubernetes live investigation (BUILT, BEING EVALUATED; D24–D44)
+## 19. Kubernetes live investigation (BUILT, BEING EVALUATED; D24–D45)
 
 Target: Online Boutique on a local kind cluster, namespace `boutique`, broken by the scenarios in `scenarios/k8s/`. When this section is complete it **replaces** §6 step 2 ("first error"), the log tools in §9.1 and the OpenStack parts of §10 and §13. Build it in the order of §19.12. Where this section and an earlier one disagree about a Kubernetes case, this section wins (for example, the optional webhook in §19.7 against §12.2 and §18).
 
@@ -718,7 +718,16 @@ Each comes from a mistake seen in the 37 cases of `20261222-005919` and `2026122
 - To measure: run the cases above again, with the same model, before and after, and grade both.
 - **Result (run `20261224-111249`, graded by a person on Dec 25):** right cause in 9 of 12, with a working fix in 4. Helped: the citation help and correction tries (`place-03`, `place-06`, `storage-04` went from not sure to right; `place-05` kept its cause), the "reads now" text (`crash-02`, `healthy-03` kept their fixes), the quote rule (`image-02`'s fix was accepted, though it guesses the tag) and the restore rule (`storage-02`). Did not help: the namespace rule (`storage-01`, `storage-03` still wrong) and the rule on fields that cannot change (`place-06`, `place-07`, `storage-04` still propose refused patches). Next candidates: enforce both in code instead of the prompt.
 
-### 19.14 Decide later, from results
+### 19.14 Trying a fix before it is offered (D45)
+
+On the two unseen apps the agent named the right cause in 18 of 22 but gave a working fix in only 14. The misses were mechanical, so code checks them, without app knowledge:
+
+- Before a fix is accepted, the object it patches is read with the read-only account (`kubectl get -o json`) and the patch is applied to that copy (`ops_agent/fix_check.py`: JSON, merge and strategic patches; strategic merge by the usual keys, any other list replaced).
+- Refused, with what it would change: a patch that would fail (a path that does not exist), a patch that changes nothing (`ot-port-01` set `port` to the value it had; the fault was `targetPort`), and a JSON patch that points into a named list (env, ports, volumes) by position at an entry the report never mentions (`ot-design-01` changed env entry 6, `LOCUST_SPAWN_RATE`, meaning `LOCUST_AUTOSTART`). A `test` op on the entry's name makes a position safe.
+- Not refused: anything when the object cannot be read. The refusal uses the same correction tries as the other report errors (D41).
+- Not covered: guessed values (`ot-crash-01`'s 128Mi), and success checks that already pass (`ot-svc-01`).
+
+### 19.15 Decide later, from results
 
 - A third app, after the Bookinfo score (K4 says to repeat with new apps).
 - The list of failure types, severity rules and past-case search for Kubernetes (after K3).
