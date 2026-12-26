@@ -677,6 +677,7 @@ Every fix has all four: a YAML diff, a `kubectl patch` command, a rollback comma
   - 10 scenarios in `scenarios/k8s-bookinfo/`, each a fault kind from the real cases, written fresh: memory limit, missing image tag, Service selector, Service port, readiness and liveness probe ports, a wrong service domain, a CPU request no node has, a missing ConfigMap, and one with no fault (the three reviews versions look different on purpose).
   - Each scenario has `shows` checks: the customer's page fetched through the API server, or a kubectl output. A fault counts only if the checks fail on the healthy app and pass once it is broken. A push that changes these files runs that check on GitHub Actions without a model.
   - The run: Practice run with app `bookinfo`, once, then graded like the Online Boutique cases and reported on its own.
+  - **First score (run `20261225-162847-bookinfo`, Gemini 3.5 Flash-Lite, 15 steps, graded by Claude, sent to the owner to confirm):** right cause in 7 of 10, all 7 with a fix that would work (read, not applied); 0 wrong; 3 not sure, each stopped at the step budget (`bi-config-01`, `bi-env-01`, `bi-design-01`). The one-call baseline was also right in 7: it got `bi-config-01` and `bi-design-01`, which the agent did not, and missed `bi-port-01` and `bi-svc-01` (healthy pods, broken Service), which the agent got. Neither found `bi-env-01`. Next candidates, still without app knowledge: why three cases ran out of steps, and whether the agent should read the events first, as the baseline does.
 
 ### 19.11 Starting a case, and defaults (D39, D40)
 
@@ -711,6 +712,7 @@ Each comes from a mistake seen in the 37 cases of `20261222-005919` and `2026122
 - **Three prompt rules:** look in the other allowed namespaces before calling a referenced object missing (`storage-01`, `storage-03`); a fix puts back what the change was for instead of removing the failing part (`storage-01`, `storage-02`, `storage-03`); propose no patch for fields that cannot change after creation, and say the object must be recreated (`place-07`).
 - Not changed: the step budget (15), and wrong causes that would need scenario knowledge (`place-02`, `place-08`, `health-04`).
 - To measure: run the cases above again, with the same model, before and after, and grade both.
+- **Result (run `20261224-111249`, graded by a person on Dec 25):** right cause in 9 of 12, with a working fix in 4. Helped: the citation help and correction tries (`place-03`, `place-06`, `storage-04` went from not sure to right; `place-05` kept its cause), the "reads now" text (`crash-02`, `healthy-03` kept their fixes), the quote rule (`image-02`'s fix was accepted, though it guesses the tag) and the restore rule (`storage-02`). Did not help: the namespace rule (`storage-01`, `storage-03` still wrong) and the rule on fields that cannot change (`place-06`, `place-07`, `storage-04` still propose refused patches). Next candidates: enforce both in code instead of the prompt.
 
 ### 19.14 Decide later, from results
 
